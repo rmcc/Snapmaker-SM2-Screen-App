@@ -16,7 +16,6 @@ import androidx.fragment.app.Fragment;
 import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.ViewModelProvider;
 
-import com.google.firebase.analytics.FirebaseAnalytics;
 import com.orhanobut.logger.Logger;
 import com.uber.autodispose.AutoDispose;
 import com.uber.autodispose.AutoDisposeConverter;
@@ -141,14 +140,6 @@ public abstract class BaseFragment extends Fragment {
     @NonNull
     protected Model getModel() {
         return BaseApplication.getInstance().getModel();
-    }
-
-    protected FirebaseAnalytics getFirebaseAnalytics() {
-        if (getActivity() != null) {
-            return ((BaseActivity) getActivity()).getFirebaseAnalytics();
-        } else {
-            return null;
-        }
     }
 
     /**

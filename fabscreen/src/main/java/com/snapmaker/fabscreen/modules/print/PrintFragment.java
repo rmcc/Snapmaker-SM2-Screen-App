@@ -26,7 +26,6 @@ import fabscreen.libraries.legacy.data.MachineController;
 import fabscreen.libraries.legacy.data.print.IPrintController;
 import fabscreen.libraries.legacy.data.print.MachinePrintJobState;
 import fabscreen.libraries.legacy.lib.DateHelper;
-import fabscreen.libraries.legacy.lib.FirebaseHelper;
 import fabscreen.libraries.legacy.lib.LogHelper;
 import fabscreen.libraries.legacy.lib.file.IFile;
 import fabscreen.libraries.legacy.view.CircularProgressView;
@@ -909,8 +908,6 @@ public class PrintFragment extends BaseFragment {
     @OnClick(R.id.btn_print_complete)
     void onClickComplete() {
         backToHome(HomeActivity.class);
-        // Log Firebase Analytics event
-        FirebaseHelper.logFinishPrintEvent(getFirebaseAnalytics(), mHeadType);
     }
 
     @OnClick(R.id.btn_print_print_again)

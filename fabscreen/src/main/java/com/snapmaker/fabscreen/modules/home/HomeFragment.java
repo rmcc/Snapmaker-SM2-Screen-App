@@ -34,7 +34,6 @@ import fabscreen.libraries.legacy.data.api.ApiClient;
 import fabscreen.libraries.legacy.data.api.VersionResponse;
 import fabscreen.libraries.legacy.data.serial.fabpacket.FabPacketContent;
 import fabscreen.libraries.legacy.data.serial.fabpacket.content.ExtruderModel;
-import fabscreen.libraries.legacy.lib.FirebaseHelper;
 import fabscreen.libraries.legacy.lib.LogHelper;
 import fabscreen.libraries.legacy.lib.network.AccessPoint;
 import fabscreen.libraries.legacy.view.FabConfirm;
@@ -494,7 +493,6 @@ public class HomeFragment extends BaseFragment {
 
         // Log start up event on Firebase
         int machineModel = getModel().getMachineController().getMachineModel();
-        FirebaseHelper.logStartUpEvent(getFirebaseAnalytics(), headType, machineModel);
 
         getModel().getMachineController().getOutdatedVersionModuleListObservable()
                 .observeOn(AndroidSchedulers.mainThread())

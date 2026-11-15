@@ -34,7 +34,6 @@ import fabscreen.libraries.legacy.data.remote.SessionManager;
 import fabscreen.libraries.legacy.data.serial.fabpacket.FabPacketContent;
 import fabscreen.libraries.legacy.data.serial.fabpacket.content.ExtruderModel;
 import fabscreen.libraries.legacy.lib.DateHelper;
-import fabscreen.libraries.legacy.lib.FirebaseHelper;
 import fabscreen.libraries.legacy.lib.LogHelper;
 import fabscreen.libraries.legacy.lib.network.AccessPoint;
 import fabscreen.libraries.legacy.route.RoutePath;
@@ -421,8 +420,6 @@ public class RemoteHomeFragment extends BaseFragment {
                     if (!isCurrentPrinting && isFileTypeMatch) {
                         mLastReceivedFileSubject.onNext(file);
                     }
-                    // Log Firebase event
-                    LogFirebaseReceiveFileEvent(file);
 
                     // If last confirm dialog exists, then dismiss before new dialog created.
                     if (mFileTransferCompletedDialog != null) {
@@ -834,13 +831,6 @@ public class RemoteHomeFragment extends BaseFragment {
         dialog.show();
 
         AndroidSchedulers.mainThread().scheduleDirect(dialog::dismiss, 3000, Constants.TIME_UNIT);
-    }
-
-    private void LogFirebaseReceiveFileEvent(File file) {
-        String suffix = file.getName()
-                .substring(file.getName().lastIndexOf(".") + 1)
-                .toLowerCase();
-        FirebaseHelper.logRemoteFileEvent(getFirebaseAnalytics(), file.length(), suffix);
     }
 
     private void initExtruderModel() {

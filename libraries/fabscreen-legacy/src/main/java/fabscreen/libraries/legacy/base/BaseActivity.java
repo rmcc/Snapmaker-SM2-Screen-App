@@ -12,7 +12,6 @@ import androidx.fragment.app.FragmentManager;
 import androidx.fragment.app.FragmentTransaction;
 import androidx.lifecycle.ViewModelProvider;
 
-import com.google.firebase.analytics.FirebaseAnalytics;
 import com.orhanobut.logger.Logger;
 import com.uber.autodispose.AutoDispose;
 import com.uber.autodispose.AutoDisposeConverter;
@@ -25,13 +24,11 @@ import io.reactivex.disposables.CompositeDisposable;
 
 public abstract class BaseActivity extends FragmentActivity {
     protected final CompositeDisposable disposables = new CompositeDisposable();
-    private FirebaseAnalytics mFirebaseAnalytics;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        mFirebaseAnalytics = FirebaseAnalytics.getInstance(this);
     }
 
     @Override
@@ -143,11 +140,6 @@ public abstract class BaseActivity extends FragmentActivity {
     @NonNull
     protected Model getModel() {
         return BaseApplication.getInstance().getModel();
-    }
-
-    @NonNull
-    protected FirebaseAnalytics getFirebaseAnalytics() {
-        return mFirebaseAnalytics;
     }
 
     protected <T extends BaseViewModel> T getViewModel(Class<T> modelClass) {

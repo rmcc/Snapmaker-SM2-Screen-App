@@ -34,9 +34,6 @@ dependencies {
     implementation Libs.INSTANCE.androidxAnnotation
     implementation Libs.INSTANCE.logger
     implementation Libs.INSTANCE.okio
-    implementation platform(Libs.INSTANCE.firebaseBOM)
-    implementation Libs.INSTANCE.firebaseAnalytics
-    implementation Libs.INSTANCE.firebaseCrashlytics
     implementation Libs.INSTANCE.retrofit
     implementation Libs.INSTANCE.retrofitRxAdapter
     implementation Libs.INSTANCE.retrofitGsonConverter

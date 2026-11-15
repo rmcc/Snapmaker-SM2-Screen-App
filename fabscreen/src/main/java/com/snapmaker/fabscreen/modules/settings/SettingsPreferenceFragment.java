@@ -8,7 +8,6 @@ import android.widget.CheckBox;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
-import com.google.firebase.crashlytics.FirebaseCrashlytics;
 import com.snapmaker.fabscreen.R;
 import fabscreen.libraries.legacy.base.BaseFragment;
 import fabscreen.libraries.legacy.base.BaseViewModel;
@@ -25,8 +24,6 @@ public class SettingsPreferenceFragment extends BaseFragment {
 
     @BindView(R.id.btn_settings_preferences_analysis)
     Button mBtnAnalysis;
-
-    private BehaviorSubject<Boolean> mFirebaseAnalyticsOptionSubject = BehaviorSubject.createDefault(true);
 
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
@@ -48,27 +45,11 @@ public class SettingsPreferenceFragment extends BaseFragment {
     }
 
     private void initView() {
-        boolean firebaseAnalyticsFlag = getModel().getPreferences().getFirebaseAnalyticsFlag();
-        mFirebaseAnalyticsOptionSubject.onNext(firebaseAnalyticsFlag);
-
-        mFirebaseAnalyticsOptionSubject
-                .observeOn(AndroidSchedulers.mainThread())
-                .as(bindToLifecycle())
-                .subscribe(enabled -> {
-                    mBtnAnalysis.setActivated(enabled);
-                    getFirebaseAnalytics().setAnalyticsCollectionEnabled(enabled);
-                    FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(enabled);
-                });
 
     }
 
     @OnClick(R.id.btn_settings_preferences_analysis)
     void onClickAnalysisOption() {
-        boolean firebaseAnalyticsFlag = getModel().getPreferences().getFirebaseAnalyticsFlag();
-        firebaseAnalyticsFlag = !firebaseAnalyticsFlag;
-
-        getModel().getPreferences().setFirebaseAnalyticsFlag(firebaseAnalyticsFlag);
-        mFirebaseAnalyticsOptionSubject.onNext(firebaseAnalyticsFlag);
     }
 
 }

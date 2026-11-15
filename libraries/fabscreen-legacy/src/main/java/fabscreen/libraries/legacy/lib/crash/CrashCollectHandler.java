@@ -3,7 +3,6 @@ package fabscreen.libraries.legacy.lib.crash;
 import android.content.Context;
 import android.content.Intent;
 
-import com.google.firebase.crashlytics.FirebaseCrashlytics;
 
 import java.util.ArrayList;
 
@@ -47,7 +46,6 @@ public class CrashCollectHandler implements Thread.UncaughtExceptionHandler {
                     }
                     // Shut down all activit, report an error message, shut down the current process, and terminate the JVM
                     BaseApplication.getInstance().getFabScreenActivityManagement().removeAllActivity();
-                    FirebaseCrashlytics.getInstance().recordException(e);
                     LogHelper.log(e);
                     if (intent != null) {
                         intent.putParcelableArrayListExtra(FABSCREEN_CRASH, intents);

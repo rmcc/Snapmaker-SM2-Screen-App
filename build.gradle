@@ -22,7 +22,6 @@ buildscript {
         // https://stackoverflow.com/questions/67499392/unable-to-sync-gradle-with-firebase-crashlytic-2-6-0-using-android-studio-4-2
         // Crashlytics version up to 2.6.1 or above may cause some compatible problems with other plugins.
         // Try using 2.4.1 instead to prevent gradle issues.
-        classpath 'com.google.firebase:firebase-crashlytics-gradle:2.4.1'
 
         // plugin to use ButterKnife in a library
         classpath 'com.jakewharton:butterknife-gradle-plugin:10.2.3'
