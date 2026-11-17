@@ -58,6 +58,11 @@ class OrcaRequestHandler extends BaseRequestHandler {
 
     CompositeDisposable mDisposable = new CompositeDisposable();
 
+    @GetMapping(path = URI_LOCAL_FILE)
+    void listLocalFiles(HttpResponse response) {
+        OctoPrintFilesController.respondWithFileList(getModel(), response);
+    }
+
     @PostMapping(path = URI_LOCAL_FILE)
     void uploadFile(HttpRequest request, HttpResponse response,
                     @RequestParam(name = "file") MultipartFile file) {
@@ -107,7 +112,29 @@ class OrcaRequestHandler extends BaseRequestHandler {
             return;
         }
 
-        response.setBody(new StringBody("Upload successfully."));
+        String accept = request.getHeader("Accept");
+        if (accept != null && accept.contains("application/json")) {
+            try {
+                JSONObject localFile = new JSONObject()
+                        .put("name", targetFile.getName())
+                        .put("path", targetFile.getName())
+                        .put("display", targetFile.getName())
+                        .put("origin", "local")
+                        .put("size", targetFile.length())
+                        .put("date", targetFile.lastModified() / 1000L)
+                        .put("refs", new JSONObject()
+                                .put("resource", "/api/files/local/" + targetFile.getName())
+                                .put("download", "/api/files/local/" + targetFile.getName() + "?download=true"));
+                JSONObject res = new JSONObject()
+                        .put("files", new JSONObject().put("local", localFile))
+                        .put("done", true);
+                response.setBody(new JsonBody(res));
+            } catch (JSONException e) {
+                response.setBody(new StringBody("Upload successfully."));
+            }
+        } else {
+            response.setBody(new StringBody("Upload successfully."));
+        }
 
         CountDownLatch countDownLatch = new CountDownLatch(1);
         if (isNeedPrint.equals("true") && getModel().getMachineController().getWorkType() == MachineController.WorkType.FDM) {
@@ -159,8 +186,8 @@ class OrcaRequestHandler extends BaseRequestHandler {
         JSONObject versionResponse = new JSONObject();
         try {
             versionResponse.put("api", "0.1");
-            versionResponse.put("server", "1.2.3");
-            versionResponse.put("text", "OctoPrint 1.2.3/Screen Dummy");
+            versionResponse.put("server", "1.10.2");
+            versionResponse.put("text", "OctoPrint 1.10.2");
             versionResponse.put("machineConnection", true);
             final ResponseBody body = new JsonBody(versionResponse);
             response.setBody(body);
