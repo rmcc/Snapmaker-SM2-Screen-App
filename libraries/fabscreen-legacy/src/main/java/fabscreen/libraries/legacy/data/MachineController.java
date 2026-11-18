@@ -1,5 +1,7 @@
 package fabscreen.libraries.legacy.data;
 
+import android.text.TextUtils;
+
 import com.orhanobut.logger.Logger;
 
 import java.util.ArrayList;
@@ -222,11 +224,38 @@ public class MachineController {
         return mOutdatedVersionModuleListSubject.debounce(200, TimeUnit.MILLISECONDS).hide();
     }
 
+    private static final String PACKAGE_PREFIX = "PACKAGE:";
+
+    private void parsePackageVersion(String response) {
+        if (response == null) {
+            return;
+        }
+
+        int prefixIdx = response.indexOf(PACKAGE_PREFIX);
+        if (prefixIdx == -1) {
+            return;
+        }
+
+        int valueStart = prefixIdx + PACKAGE_PREFIX.length();
+        int lineEnd = response.indexOf('\n', valueStart);
+
+        String version = (lineEnd == -1)
+                ? response.substring(valueStart)
+                : response.substring(valueStart, lineEnd);
+
+        if (TextUtils.isEmpty(preferences.getLastUpdatePackageVersion())) {
+            preferences.setLastUpdatePackageVersion(version.trim());
+        }
+    }
+
     private void requestMachineInfoForLog() {
         // Using send G-code to check about machine module status
         Disposable disposable = mSlaveComputer.sendGcode("M1005", true)
                 .flatMap(m1005Response -> {
-                    Logger.d("M1005 \n%s", m1005Response.getContent());
+                    String content = m1005Response.getContent();
+                    Logger.d("M1005 \n%s", content);
+                    // Ensure last update package version is seeded, even if this is newly installed
+                    parsePackageVersion(content);
                     return mSlaveComputer.sendGcode("M1006", true);
                 })
                 .flatMap(m1006Response -> {
