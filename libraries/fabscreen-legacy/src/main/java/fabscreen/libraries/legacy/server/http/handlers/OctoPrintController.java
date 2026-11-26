@@ -33,6 +33,7 @@ import fabscreen.libraries.legacy.lib.file.IFile;
 import fabscreen.libraries.legacy.lib.parser.GcodeParser;
 import fabscreen.libraries.legacy.lib.parser.IGcodeParser;
 import fabscreen.libraries.legacy.route.RoutePath;
+import fabscreen.libraries.legacy.server.http.OctoPrintAuthManager;
 import fabscreen.libraries.legacy.server.http.SockJsWebSocketProxy;
 import io.reactivex.Observable;
 import io.reactivex.android.schedulers.AndroidSchedulers;
@@ -56,7 +57,8 @@ public class OctoPrintController extends BaseRequestHandler {
     }
 
     @GetMapping("/api/connection")
-    void getConnection(HttpResponse response) {
+    void getConnection(HttpRequest request, HttpResponse response) {
+        if (!OctoPrintAuthManager.ensureAuthorized(request, response)) return;
         try {
             JSONObject current = new JSONObject();
             current.put("state", "Operational");
@@ -82,6 +84,7 @@ public class OctoPrintController extends BaseRequestHandler {
 
     @PostMapping("/api/connection")
     void postConnection(HttpRequest request, HttpResponse response) {
+        if (!OctoPrintAuthManager.ensureAuthorized(request, response)) return;
         JSONObject body = readJsonBody(request);
         String cmd = body.optString("command", "connect");
         if ("connect".equals(cmd) || "disconnect".equals(cmd) || "fake_ack".equals(cmd)) {
@@ -92,7 +95,8 @@ public class OctoPrintController extends BaseRequestHandler {
     }
 
     @GetMapping("/api/printer")
-    void getPrinterState(HttpResponse response) {
+    void getPrinterState(HttpRequest request, HttpResponse response) {
+        if (!OctoPrintAuthManager.ensureAuthorized(request, response)) return;
         try {
             FabPacketContent.MachineStatus status = getModel().getMachineController().getMachineStatus();
             MachinePrintJobState jobState = getModel().getPrintController().getPrintJobState();
@@ -143,7 +147,8 @@ public class OctoPrintController extends BaseRequestHandler {
     }
 
     @GetMapping("/api/job")
-    void getJob(HttpResponse response) {
+    void getJob(HttpRequest request, HttpResponse response) {
+        if (!OctoPrintAuthManager.ensureAuthorized(request, response)) return;
         try {
             MachinePrintJobState jobState = getModel().getPrintController().getPrintJobState();
             boolean isPaused = jobState == MachinePrintJobState.PRINT_JOB_STATE_PAUSED;
@@ -196,6 +201,7 @@ public class OctoPrintController extends BaseRequestHandler {
 
     @PostMapping("/api/job")
     void handleJobCommand(HttpRequest request, HttpResponse response) {
+        if (!OctoPrintAuthManager.ensureAuthorized(request, response)) return;
         JSONObject body = readJsonBody(request);
         String cmd = body.optString("command", "");
         String action = body.optString("action", "");
@@ -230,6 +236,7 @@ public class OctoPrintController extends BaseRequestHandler {
     }
     @PostMapping("/api/printer/command")
     void sendCommands(HttpRequest request, HttpResponse response) {
+        if (!OctoPrintAuthManager.ensureAuthorized(request, response)) return;
         JSONObject body = readJsonBody(request);
         JSONArray commands = body.optJSONArray("commands");
         if (commands == null) {
@@ -252,6 +259,7 @@ public class OctoPrintController extends BaseRequestHandler {
 
     @PostMapping("/api/printer/tool")
     void controlTool(HttpRequest request, HttpResponse response) {
+        if (!OctoPrintAuthManager.ensureAuthorized(request, response)) return;
         if (getModel().getMachineController().getWorkType() != MachineController.WorkType.FDM) {
             response.setStatus(StatusCode.SC_CONFLICT);
             return;
@@ -297,6 +305,7 @@ public class OctoPrintController extends BaseRequestHandler {
 
     @PostMapping("/api/printer/bed")
     void controlBed(HttpRequest request, HttpResponse response) {
+        if (!OctoPrintAuthManager.ensureAuthorized(request, response)) return;
         if (getModel().getMachineController().getWorkType() != MachineController.WorkType.FDM) {
             response.setStatus(StatusCode.SC_CONFLICT);
             return;
@@ -317,6 +326,7 @@ public class OctoPrintController extends BaseRequestHandler {
 
     @PostMapping("/api/printer/printhead")
     void controlPrinthead(HttpRequest request, HttpResponse response) {
+        if (!OctoPrintAuthManager.ensureAuthorized(request, response)) return;
         if (getModel().getMachineController().isEmergencyStopTriggered()) {
             response.setStatus(StatusCode.SC_CONFLICT);
             return;
@@ -356,7 +366,8 @@ public class OctoPrintController extends BaseRequestHandler {
     }
 
     @GetMapping("/api/printer/tool")
-    void getToolState(HttpResponse response) {
+    void getToolState(HttpRequest request, HttpResponse response) {
+        if (!OctoPrintAuthManager.ensureAuthorized(request, response)) return;
         try {
             FabPacketContent.MachineStatus status = getModel().getMachineController().getMachineStatus();
             JSONObject temps = new JSONObject();
@@ -378,7 +389,8 @@ public class OctoPrintController extends BaseRequestHandler {
     }
 
     @GetMapping("/api/printer/bed")
-    void getBedState(HttpResponse response) {
+    void getBedState(HttpRequest request, HttpResponse response) {
+        if (!OctoPrintAuthManager.ensureAuthorized(request, response)) return;
         try {
             FabPacketContent.MachineStatus status = getModel().getMachineController().getMachineStatus();
             JSONObject res = new JSONObject().put("bed", new JSONObject()

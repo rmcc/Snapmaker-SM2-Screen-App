@@ -43,6 +43,7 @@ import fabscreen.libraries.legacy.lib.parser.GcodeParser;
 import fabscreen.libraries.legacy.lib.parser.IGcodeParser;
 import fabscreen.libraries.legacy.route.RoutePath;
 import fabscreen.libraries.legacy.server.http.HTTPEventBus;
+import fabscreen.libraries.legacy.server.http.OctoPrintAuthManager;
 import fabscreen.libraries.legacy.view.FabConfirm;
 import io.reactivex.Observable;
 import io.reactivex.android.schedulers.AndroidSchedulers;
@@ -59,13 +60,15 @@ class OrcaRequestHandler extends BaseRequestHandler {
     CompositeDisposable mDisposable = new CompositeDisposable();
 
     @GetMapping(path = URI_LOCAL_FILE)
-    void listLocalFiles(HttpResponse response) {
+    void listLocalFiles(HttpRequest request, HttpResponse response) {
+        if (!OctoPrintAuthManager.ensureAuthorized(request, response)) return;
         OctoPrintFilesController.respondWithFileList(getModel(), response);
     }
 
     @PostMapping(path = URI_LOCAL_FILE)
     void uploadFile(HttpRequest request, HttpResponse response,
                     @RequestParam(name = "file") MultipartFile file) {
+        if (!OctoPrintAuthManager.ensureAuthorized(request, response)) return;
         String isNeedPrint = request.getParameter("print");
         if (isNeedPrint == null) {
             isNeedPrint = "false";

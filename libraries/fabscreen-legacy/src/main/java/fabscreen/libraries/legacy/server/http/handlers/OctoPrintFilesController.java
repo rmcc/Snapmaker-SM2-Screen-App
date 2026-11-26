@@ -36,6 +36,7 @@ import fabscreen.libraries.legacy.lib.file.IFile;
 import fabscreen.libraries.legacy.lib.parser.GcodeParser;
 import fabscreen.libraries.legacy.lib.parser.IGcodeParser;
 import fabscreen.libraries.legacy.route.RoutePath;
+import fabscreen.libraries.legacy.server.http.OctoPrintAuthManager;
 import io.reactivex.android.schedulers.AndroidSchedulers;
 import io.reactivex.disposables.CompositeDisposable;
 import io.reactivex.disposables.Disposable;
@@ -45,7 +46,8 @@ public class OctoPrintFilesController extends BaseRequestHandler {
     private final CompositeDisposable mDisposable = new CompositeDisposable();
 
     @GetMapping("/api/files")
-    void listAllFiles(HttpResponse response) {
+    void listAllFiles(HttpRequest request, HttpResponse response) {
+        if (!OctoPrintAuthManager.ensureAuthorized(request, response)) return;
         respondWithFileList(getModel(), response);
     }
 
@@ -78,6 +80,7 @@ public class OctoPrintFilesController extends BaseRequestHandler {
 
     @GetMapping("/api/files/local/{filename}")
     void getFileInfo(@PathVariable("filename") String filename, HttpRequest request, HttpResponse response) {
+        if (!OctoPrintAuthManager.ensureAuthorized(request, response)) return;
         File target = new File(getModel().getFilesDir(), filename);
         if (!target.exists() || !target.isFile()) {
             response.setStatus(StatusCode.SC_NOT_FOUND);
@@ -98,6 +101,7 @@ public class OctoPrintFilesController extends BaseRequestHandler {
 
     @PostMapping("/api/files/local/{filename}")
     void selectOrPrintFile(@PathVariable("filename") String filename, HttpRequest request, HttpResponse response) {
+        if (!OctoPrintAuthManager.ensureAuthorized(request, response)) return;
         File target = new File(getModel().getFilesDir(), filename);
         if (!target.exists() || !target.isFile()) {
             response.setStatus(StatusCode.SC_NOT_FOUND);
@@ -186,7 +190,8 @@ public class OctoPrintFilesController extends BaseRequestHandler {
     }
 
     @DeleteMapping("/api/files/local/{filename}")
-    void deleteFile(@PathVariable("filename") String filename, HttpResponse response) {
+    void deleteFile(@PathVariable("filename") String filename, HttpRequest request, HttpResponse response) {
+        if (!OctoPrintAuthManager.ensureAuthorized(request, response)) return;
         File target = new File(getModel().getFilesDir(), filename);
         if (!target.exists()) {
             response.setStatus(StatusCode.SC_NOT_FOUND);

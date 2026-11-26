@@ -71,17 +71,9 @@ public class SockJsWebSocketProxy {
 
     private void handleClient(Socket client, int internalPort) {
         try {
-            InputStream in = client.getInputStream();
-            ByteArrayOutputStream headerBuf = new ByteArrayOutputStream();
-            int prev3 = 0, prev2 = 0, prev1 = 0, b;
-            while ((b = in.read()) != -1) {
-                headerBuf.write(b);
-                if (prev3 == '\r' && prev2 == '\n' && prev1 == '\r' && b == '\n') break;
-                if (headerBuf.size() > 16384) break;
-                prev3 = prev2; prev2 = prev1; prev1 = b;
-            }
-            byte[] headerBytes = headerBuf.toByteArray();
-            if (headerBytes.length == 0) {
+            InputStream in = new java.io.BufferedInputStream(client.getInputStream(), 8192);
+            byte[] headerBytes = readHeaderBlock(in);
+            if (headerBytes == null || headerBytes.length == 0) {
                 client.close();
                 return;
             }
@@ -112,14 +104,93 @@ public class SockJsWebSocketProxy {
             InputStream backIn = backend.getInputStream();
             OutputStream clientOut = client.getOutputStream();
 
-            backOut.write(initialBytes);
-            backOut.flush();
+            String clientIp = client.getInetAddress() != null
+                    ? client.getInetAddress().getHostAddress() : null;
 
-            pool.execute(() -> pipe(clientIn, backOut, backend));
+            pool.execute(() -> forwardHttpRequests(initialBytes, clientIn, backOut, backend, clientIp));
             pipe(backIn, clientOut, client);
         } catch (Exception e) {
             try { client.close(); } catch (IOException ignored) {}
         }
+    }
+
+    private void forwardHttpRequests(byte[] firstHeaders, InputStream clientIn,
+                                     OutputStream backOut, Socket backend, String clientIp) {
+        try {
+            byte[] headerBytes = firstHeaders;
+            while (headerBytes != null && headerBytes.length > 0) {
+                String rawHeaders = new String(headerBytes, StandardCharsets.ISO_8859_1);
+                long contentLength = parseContentLength(rawHeaders);
+                byte[] modifiedHeaders = injectForwardedFor(rawHeaders, clientIp);
+
+                backOut.write(modifiedHeaders);
+                if (contentLength > 0) {
+                    copyExactBytes(clientIn, backOut, contentLength);
+                }
+                backOut.flush();
+
+                headerBytes = readHeaderBlock(clientIn);
+            }
+        } catch (IOException ignored) {
+        } finally {
+            try { backend.close(); } catch (IOException ignored) {}
+        }
+    }
+
+    private byte[] readHeaderBlock(InputStream in) throws IOException {
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        int prev3 = 0, prev2 = 0, prev1 = 0, b;
+        while ((b = in.read()) != -1) {
+            buf.write(b);
+            if (prev3 == '\r' && prev2 == '\n' && prev1 == '\r' && b == '\n') {
+                return buf.toByteArray();
+            }
+            if (buf.size() > 16384) {
+                return buf.toByteArray();
+            }
+            prev3 = prev2;
+            prev2 = prev1;
+            prev1 = b;
+        }
+        return buf.size() > 0 ? buf.toByteArray() : null;
+    }
+
+    private long parseContentLength(String headers) {
+        for (String line : headers.split("\r\n")) {
+            if (line.toLowerCase().startsWith("content-length:")) {
+                try {
+                    return Long.parseLong(line.substring("content-length:".length()).trim());
+                } catch (NumberFormatException ignored) {
+                    return 0L;
+                }
+            }
+        }
+        return 0L;
+    }
+
+    private void copyExactBytes(InputStream in, OutputStream out, long remaining) throws IOException {
+        byte[] buf = new byte[8192];
+        while (remaining > 0) {
+            int toRead = (int) Math.min(buf.length, remaining);
+            int n = in.read(buf, 0, toRead);
+            if (n == -1) throw new IOException("Unexpected EOF in request body");
+            out.write(buf, 0, n);
+            remaining -= n;
+        }
+    }
+
+    private byte[] injectForwardedFor(String rawHeaders, String clientIp) {
+        if (clientIp == null || clientIp.isEmpty()) {
+            return rawHeaders.getBytes(StandardCharsets.ISO_8859_1);
+        }
+        int endIdx = rawHeaders.indexOf("\r\n\r\n");
+        if (endIdx < 0) {
+            return rawHeaders.getBytes(StandardCharsets.ISO_8859_1);
+        }
+        String modified = rawHeaders.substring(0, endIdx)
+                + "\r\nX-Forwarded-For: " + clientIp
+                + rawHeaders.substring(endIdx);
+        return modified.getBytes(StandardCharsets.ISO_8859_1);
     }
 
     private void pipe(InputStream in, OutputStream out, Socket closeOnEnd) {
@@ -141,8 +212,9 @@ public class SockJsWebSocketProxy {
             MessageDigest sha1 = MessageDigest.getInstance("SHA-1");
             byte[] digest = sha1.digest((wsKey.trim() + WS_MAGIC).getBytes(StandardCharsets.UTF_8));
             String accept = Base64.encodeToString(digest, Base64.NO_WRAP);
+            String clientIp = client.getInetAddress() != null ? client.getInetAddress().getHostAddress() : "unknown IP";
 
-            OutputStream out = client.getOutputStream();
+            OutputStream out = new java.io.BufferedOutputStream(client.getOutputStream(), 8192);
             String handshake = "HTTP/1.1 101 Switching Protocols\r\n"
                     + "Upgrade: websocket\r\n"
                     + "Connection: Upgrade\r\n"
@@ -196,10 +268,18 @@ public class SockJsWebSocketProxy {
                         } else if (opcode == 0x1 && payload.length > 0) {
                             JSONObject clientMsg = unwrapClientJson(new String(payload, StandardCharsets.UTF_8));
                             if (clientMsg != null && clientMsg.has("auth")) {
-                                authed[0] = true;
-                                sendPayload(out, rawWs, buildConnectedJson(true));
-                                sendPayload(out, rawWs, buildHistoryJson());
-                                sendPayload(out, rawWs, buildCurrentJson());
+                                String authStr = clientMsg.optString("auth", "");
+                                int colonIdx = authStr.indexOf(':');
+                                String token = colonIdx >= 0 ? authStr.substring(colonIdx + 1) : authStr;
+                                OctoPrintAuthManager authMgr = OctoPrintAuthManager.getInstance();
+                                if (authMgr.isSessionValid(token) || authMgr.authorize(token, clientIp)) {
+                                    authed[0] = true;
+                                    sendPayload(out, rawWs, buildConnectedJson(true));
+                                    sendPayload(out, rawWs, buildHistoryJson());
+                                    sendPayload(out, rawWs, buildCurrentJson());
+                                } else {
+                                    sendPayload(out, rawWs, buildConnectedJson(false));
+                                }
                             }
                         }
                     }

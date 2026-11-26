@@ -39,6 +39,7 @@
     .file-list{max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:6px}
     .file-item{background:#262626;padding:8px 10px;border-radius:6px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px}
     .file-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;font-family:monospace}
+    .auth-bar{max-width:1168px;margin:16px auto 0;padding:12px 16px;background:#261a0d;border:1px solid #ef6c00;border-radius:10px;display:none;flex-direction:column;gap:8px}
   </style>
 </head>
 <body>
@@ -47,7 +48,14 @@
       <span>{{TITLE}}</span>
       <span class="sub">{{MODEL}} &bull; {{IP}} ({{MAC}}) &bull; {{FIRMWARE}}</span>
     </div>
-    <span id="stateBadge" class="badge">CONNECTING</span>
+    <div style="display:flex;align-items:center;gap:8px">
+    <button style="padding:4px 8px;font-size:11px" onclick="toggleAuthBox()">API Key</button>
+    <span id="stateBadge" class="badge">CONNECTING</span></div></div>
+    <div id="authBar" class="auth-bar">
+    <div style="font-size:13px;color:#ffcc80" id="authMsg">Waiting for authorization on the machine touchscreen (tap <b>Yes</b> to allow this browser), or enter an approved API key below:</div>
+    <div class="row"><input id="apiKeyIn" class="wide" type="text" placeholder="API Key">
+    <button class="pri" onclick="saveApiKey()">Save &amp; Connect</button>
+    <button onclick="regenApiKey()">New Key</button></div></div>
   </div>
   <div class="grid">
     <div class="card">
@@ -169,10 +177,16 @@
   </div>
   <script>
     const $=id=>document.getElementById(id);
-    let encLed=0,encFan=0,purOn=false;
+    let encLed=0,encFan=0,purOn=false;manualAuthOpen=false,wasUnauth=false;
+    function genKey(){return'web-'+Math.random().toString(36).slice(2,10)+Math.random().toString(36).slice(2,10);};
+    function getApiKey(){let k=localStorage.getItem('sm_api_key');if(!k){k=genKey();localStorage.setItem('sm_api_key',k);}return k;};
+    $('apiKeyIn').value=getApiKey();
+    function toggleAuthBox(){manualAuthOpen=!manualAuthOpen;$('authBar').style.display=manualAuthOpen?'flex':'none';};
+    function saveApiKey(){const v=$('apiKeyIn').value.trim();if(!v)return;localStorage.setItem('sm_api_key',v);manualAuthOpen=false;poll();pollAddons();loadFiles();};
+    function regenApiKey(){const k=genKey();$('apiKeyIn').value=k;localStorage.setItem('sm_api_key',k);poll();pollAddons();loadFiles();};
     const fmtTime=s=>{if(s==null||s<0)return'--:--';const h=Math.floor(s/3600),m=Math.floor((s%3600)/60),sec=Math.floor(s%60);return(h>0?h+':':'')+String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0');};
     const fmtSize=b=>{if(b==null)return'';if(b<1024)return b+' B';if(b<1048576)return(b/1024).toFixed(1)+' KB';return(b/1048576).toFixed(1)+' MB';};
-    async function api(url,method='GET',body=null){const opts={method,headers:{}};if(body){opts.headers['Content-Type']='application/json';opts.body=JSON.stringify(body);}const r=await fetch(url,opts);return r.status===204?null:r.json();}
+    async function api(url,method='GET',body=null){const opts={method,headers:{'X-Api-Key':getApiKey()}};if(body){opts.headers['Content-Type']='application/json';opts.body=JSON.stringify(body);}const r=await fetch(url,opts);if(r.status===401||r.status===403){wasUnauth=true;$('authBar').style.display='flex';const b=$('stateBadge');b.textContent='UNAUTH';b.className='badge paused';throw new Error('Unauthorized');}if(!manualAuthOpen)$('authBar').style.display='none';if(wasUnauth){wasUnauth=false;loadFiles();pollAddons();}return r.status===204?null:r.json();}
     async function gcode(cmd){await api('/api/printer/command','POST',{commands:[cmd]});}
     async function jobCmd(command,action){await api('/api/job','POST',action?{command,action}:{command});poll();}
     async function setTool(idx,t){const targets={};targets['tool'+idx]=t;await api('/api/printer/tool','POST',{command:'target',targets});poll();}
@@ -190,7 +204,7 @@
     async function delFile(n){if(confirm('Delete '+n+'?')){await api('/api/files/local/'+encodeURIComponent(n),'DELETE');loadFiles();}}
     async function loadFiles(){try{const d=await api('/api/files/local');const list=$('fileList');if(!d.files||!d.files.length){list.innerHTML='<span style="color:#777;font-size:13px">No G-code files stored.</span>';return;}list.innerHTML=d.files.map(f=>`<div class="file-item"><span class="file-name" title="${f.name}">${f.name}</span><span style="color:#888;font-size:11px;white-space:nowrap">${fmtSize(f.size)}</span><button class="pri" style="padding:4px 8px;font-size:12px" onclick="printFile('${f.name}')">Print</button><button class="danger" style="padding:4px 8px;font-size:12px" onclick="delFile('${f.name}')">Del</button></div>`).join('');}catch(e){}}
     async function pollAddons(){try{const a=await api('/api/snapmaker/addons');if(a.enclosureReady||a.airPurifierReady){$('addonCard').style.display='flex';}if(a.enclosureReady){$('encRow').style.display='flex';encLed=a.enclosureLed;$('btnEncLed').textContent=encLed>0?'ON':'OFF';$('btnEncLed').className=encLed>0?'pri':'';encFan=a.enclosureFan;$('btnEncFan').textContent=encFan>0?(encFan===100?'ON':encFan+'%'):'OFF';$('btnEncFan').className=encFan>0?'pri':'';}if(a.airPurifierReady){$('purRow').style.display='flex';purOn=a.airPurifierOn;$('btnPur').textContent=purOn?'ON':'OFF';$('btnPur').className=purOn?'pri':'';}}catch(e){}}
-    async function poll(){try{const[p,j]=await Promise.all([api('/api/printer'),api('/api/job')]);const st=p.state.text,f=p.state.flags;const b=$('stateBadge');b.textContent=st.toUpperCase();b.className='badge '+(f.error?'error':(f.paused?'paused':(f.printing?'printing':'')));$('btnPause').disabled=!f.printing;$('btnResume').disabled=!f.paused;$('btnCancel').disabled=!(f.printing||f.paused);document.querySelectorAll('.motion').forEach(el=>el.disabled=f.printing);$('t0Act').textContent=p.temperature.tool0.actual.toFixed(1);$('t0Tgt').textContent=p.temperature.tool0.target;if(p.temperature.tool1){$('rowT1').style.display='flex';$('extTool').style.display='inline-block';$('t1Act').textContent=p.temperature.tool1.actual.toFixed(1);$('t1Tgt').textContent=p.temperature.tool1.target;}$('bedAct').textContent=p.temperature.bed.actual.toFixed(1);$('bedTgt').textContent=p.temperature.bed.target;const active=f.printing||f.paused;$('jobFile').textContent=active&&j.job.file.name?j.job.file.name:'Idle';const pct=active&&j.progress.completion!=null?j.progress.completion:0;$('progBar').style.width=pct.toFixed(1)+'%';$('progPct').textContent=pct.toFixed(1)+'%';$('timeEl').textContent=active?fmtTime(j.progress.printTime):'00:00';$('timeRem').textContent=active?fmtTime(j.progress.printTimeLeft):'--:--';}catch(e){$('stateBadge').textContent='OFFLINE';$('stateBadge').className='badge error';}}
+    async function poll(){try{const[p,j]=await Promise.all([api('/api/printer'),api('/api/job')]);const st=p.state.text,f=p.state.flags;const b=$('stateBadge');b.textContent=st.toUpperCase();b.className='badge '+(f.error?'error':(f.paused?'paused':(f.printing?'printing':'')));$('btnPause').disabled=!f.printing;$('btnResume').disabled=!f.paused;$('btnCancel').disabled=!(f.printing||f.paused);document.querySelectorAll('.motion').forEach(el=>el.disabled=f.printing);$('t0Act').textContent=p.temperature.tool0.actual.toFixed(1);$('t0Tgt').textContent=p.temperature.tool0.target;if(p.temperature.tool1){$('rowT1').style.display='flex';$('extTool').style.display='inline-block';$('t1Act').textContent=p.temperature.tool1.actual.toFixed(1);$('t1Tgt').textContent=p.temperature.tool1.target;}$('bedAct').textContent=p.temperature.bed.actual.toFixed(1);$('bedTgt').textContent=p.temperature.bed.target;const active=f.printing||f.paused;$('jobFile').textContent=active&&j.job.file.name?j.job.file.name:'Idle';const pct=active&&j.progress.completion!=null?j.progress.completion:0;$('progBar').style.width=pct.toFixed(1)+'%';$('progPct').textContent=pct.toFixed(1)+'%';$('timeEl').textContent=active?fmtTime(j.progress.printTime):'00:00';$('timeRem').textContent=active?fmtTime(j.progress.printTimeLeft):'--:--';}catch(e){if(e.message!=='Unauthorized'){$('stateBadge').textContent='OFFLINE';$('stateBadge').className='badge error';}}}
     const dz=$('dropZone');
     dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('dragover');});
     dz.addEventListener('dragleave',()=>dz.classList.remove('dragover'));

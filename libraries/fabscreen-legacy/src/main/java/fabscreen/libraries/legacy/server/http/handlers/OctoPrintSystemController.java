@@ -1,6 +1,7 @@
 package fabscreen.libraries.legacy.server.http.handlers;
 
 import com.yanzhenjie.andserver.annotation.GetMapping;
+import com.yanzhenjie.andserver.annotation.PathVariable;
 import com.yanzhenjie.andserver.annotation.PostMapping;
 import com.yanzhenjie.andserver.annotation.RestController;
 import com.yanzhenjie.andserver.framework.body.JsonBody;
@@ -17,6 +18,7 @@ import java.io.InputStreamReader;
 
 import fabscreen.libraries.legacy.data.Constants;
 import fabscreen.libraries.legacy.lib.LogHelper;
+import fabscreen.libraries.legacy.server.http.OctoPrintAuthManager;
 
 @RestController
 public class OctoPrintSystemController extends BaseRequestHandler {
@@ -33,18 +35,24 @@ public class OctoPrintSystemController extends BaseRequestHandler {
     }
 
     @PostMapping("/api/login")
-    void postLogin(HttpResponse response) {
+    void postLogin(HttpRequest request, HttpResponse response) {
         try {
+            if (!OctoPrintAuthManager.isRequestAuthorized(request)) {
+                response.setStatus(StatusCode.SC_FORBIDDEN);
+                response.setBody(new JsonBody(new JSONObject().put("error", "Invalid login or API key")));
+                return;
+            }
+            String sessionToken = OctoPrintAuthManager.getInstance().createSessionForRequest(request);
             JSONObject user = new JSONObject();
             user.put("name", "snapmaker");
             user.put("active", true);
             user.put("admin", true);
             user.put("user", true);
-            user.put("session", "sm2-session");
-            user.put("_is_external_client", false);
+            user.put("session", sessionToken);
+            user.put("_is_external_client", true);
             user.put("permissions", buildPermissions());
 
-            response.setHeader("Set-Cookie", "session=sm2-session; Path=/; HttpOnly");
+            response.setHeader("Set-Cookie", "session=" + sessionToken + "; Path=/; HttpOnly");
             response.setStatus(StatusCode.SC_OK);
             response.setBody(new JsonBody(user));
         } catch (JSONException e) {
@@ -53,14 +61,19 @@ public class OctoPrintSystemController extends BaseRequestHandler {
     }
 
     @GetMapping("/api/currentuser")
-    void getCurrentUser(HttpResponse response) {
+    void getCurrentUser(HttpRequest request, HttpResponse response) {
         try {
+            if (!OctoPrintAuthManager.isRequestAuthorized(request)) {
+                response.setStatus(StatusCode.SC_FORBIDDEN);
+                response.setBody(new JsonBody(new JSONObject().put("error", "No API key provided")));
+                return;
+            }
             JSONObject user = new JSONObject();
             user.put("name", "snapmaker");
             user.put("active", true);
             user.put("admin", true);
             user.put("user", true);
-            user.put("_is_external_client", false);
+            user.put("_is_external_client", true);
             user.put("permissions", buildPermissions());
             response.setStatus(StatusCode.SC_OK);
             response.setBody(new JsonBody(user));
@@ -70,7 +83,7 @@ public class OctoPrintSystemController extends BaseRequestHandler {
     }
 
     @GetMapping("/api/server")
-    void getServerStatus(HttpResponse response) {
+    void getServerStatus(HttpRequest request, HttpResponse response) {
         try {
             JSONObject res = new JSONObject();
             res.put("version", "1.10.2");
@@ -83,8 +96,51 @@ public class OctoPrintSystemController extends BaseRequestHandler {
         }
     }
 
+    @GetMapping("/plugin/appkeys/probe")
+    void probeAppKeys(HttpResponse response) {
+        response.setStatus(StatusCode.SC_NO_CONTENT);
+    }
+
+    @PostMapping("/plugin/appkeys/request")
+    void requestAppKey(HttpRequest request, HttpResponse response) {
+        try {
+            JSONObject body = readJsonBody(request);
+            String appName = body.optString("app", "OctoPrint Client");
+            String appToken = OctoPrintAuthManager.getInstance().requestAppKey(appName, request);
+            JSONObject res = new JSONObject().put("app_token", appToken);
+            response.setStatus(201);
+            response.setBody(new JsonBody(res));
+        } catch (JSONException e) {
+            LogHelper.log(e);
+        }
+    }
+
+    @GetMapping("/plugin/appkeys/request/{app_token}")
+    void pollAppKey(@PathVariable("app_token") String appToken, HttpResponse response) {
+        try {
+            int state = OctoPrintAuthManager.getInstance().getAppKeyDecisionState(appToken);
+            if (state == OctoPrintAuthManager.APP_KEY_APPROVED) {
+                String apiKey = OctoPrintAuthManager.getInstance().consumeApprovedAppKey(appToken);
+                if (apiKey != null) {
+                    response.setStatus(StatusCode.SC_OK);
+                    response.setBody(new JsonBody(new JSONObject().put("api_key", apiKey)));
+                } else {
+                    response.setStatus(StatusCode.SC_NOT_FOUND);
+                }
+            } else if (state == OctoPrintAuthManager.APP_KEY_PENDING) {
+                response.setStatus(202);
+                response.setBody(new JsonBody(new JSONObject().put("message", "Awaiting decision")));
+            } else {
+                response.setStatus(StatusCode.SC_NOT_FOUND);
+            }
+        } catch (JSONException e) {
+            LogHelper.log(e);
+        }
+    }
+
     @GetMapping("/api/printer/sd")
-    void getSdState(HttpResponse response) {
+    void getSdState(HttpRequest request, HttpResponse response) {
+        if (!OctoPrintAuthManager.ensureAuthorized(request, response)) return;
         try {
             response.setStatus(StatusCode.SC_OK);
             response.setBody(new JsonBody(new JSONObject().put("ready", true)));
@@ -94,12 +150,14 @@ public class OctoPrintSystemController extends BaseRequestHandler {
     }
 
     @PostMapping("/api/printer/sd")
-    void postSdCommand(HttpResponse response) {
+    void postSdCommand(HttpRequest request, HttpResponse response) {
+        if (!OctoPrintAuthManager.ensureAuthorized(request, response)) return;
         response.setStatus(StatusCode.SC_NO_CONTENT);
     }
 
     @GetMapping("/api/printerprofiles")
-    void getPrinterProfiles(HttpResponse response) {
+    void getPrinterProfiles(HttpRequest request, HttpResponse response) {
+        if (!OctoPrintAuthManager.ensureAuthorized(request, response)) return;
         try {
             int model = getModel().getMachineController().getMachineModel();
             int x = 320, y = 350, z = 330; // Default A350
@@ -147,7 +205,8 @@ public class OctoPrintSystemController extends BaseRequestHandler {
     }
 
     @GetMapping("/api/settings")
-    void getSettings(HttpResponse response) {
+    void getSettings(HttpRequest request, HttpResponse response) {
+        if (!OctoPrintAuthManager.ensureAuthorized(request, response)) return;
         try {
             String name = getModel().getPreferences().getMachineName();
             JSONObject appearance = new JSONObject().put("name", name != null ? name : "Snapmaker 2.0");
@@ -166,7 +225,8 @@ public class OctoPrintSystemController extends BaseRequestHandler {
     }
 
     @GetMapping("/api/system/commands")
-    void getSystemCommands(HttpResponse response) {
+    void getSystemCommands(HttpRequest request, HttpResponse response) {
+        if (!OctoPrintAuthManager.ensureAuthorized(request, response)) return;
         try {
             JSONObject res = new JSONObject()
                     .put("core", new JSONArray())
@@ -179,7 +239,8 @@ public class OctoPrintSystemController extends BaseRequestHandler {
     }
 
     @GetMapping("/api/system/info")
-    void getSystemInfo(HttpResponse response) {
+    void getSystemInfo(HttpRequest request, HttpResponse response) {
+        if (!OctoPrintAuthManager.ensureAuthorized(request, response)) return;
         try {
             JSONObject info = new JSONObject()
                     .put("os.platform", "linux")
@@ -196,7 +257,8 @@ public class OctoPrintSystemController extends BaseRequestHandler {
     }
 
     @GetMapping("/api/printer/command/custom")
-    void getCustomCommands(HttpResponse response) {
+    void getCustomCommands(HttpRequest request, HttpResponse response) {
+        if (!OctoPrintAuthManager.ensureAuthorized(request, response)) return;
         try {
             response.setStatus(StatusCode.SC_OK);
             response.setBody(new JsonBody(new JSONObject().put("controls", new JSONArray())));
@@ -206,13 +268,14 @@ public class OctoPrintSystemController extends BaseRequestHandler {
     }
 
     @GetMapping("/plugin/pluginmanager/plugins/versions")
-    void getPluginVersions(HttpResponse response) {
+    void getPluginVersions(HttpRequest request, HttpResponse response) {
         response.setStatus(StatusCode.SC_OK);
         response.setBody(new JsonBody(new JSONObject()));
     }
 
     @GetMapping("/api/snapmaker/addons")
-    void getAddons(HttpResponse response) {
+    void getAddons(HttpRequest request, HttpResponse response) {
+        if (!OctoPrintAuthManager.ensureAuthorized(request, response)) return;
         try {
             boolean encReady = getModel().getMachineController().isEnclosureReady();
             boolean purReady = getModel().getMachineController().isAirPurifierReady();
@@ -250,6 +313,7 @@ public class OctoPrintSystemController extends BaseRequestHandler {
 
     @PostMapping("/api/snapmaker/addons")
     void setAddons(HttpRequest request, HttpResponse response) {
+        if (!OctoPrintAuthManager.ensureAuthorized(request, response)) return;
         JSONObject body = readJsonBody(request);
         if (body.has("enclosureLed") && getModel().getMachineController().isEnclosureReady()) {
             getModel().getSlaveComputer()
