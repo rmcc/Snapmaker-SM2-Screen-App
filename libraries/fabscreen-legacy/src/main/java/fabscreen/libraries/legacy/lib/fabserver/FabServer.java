@@ -85,6 +85,7 @@ public class FabServer {
                 register.register(handler, mGroup);
                 handler.setProgressListener(mProgressListener);
 
+                int internalPort = mPort + 1;
                 mHttpServer = ServerBootstrap.bootstrap()
                         .setSocketConfig(SocketConfig.custom()
                                 .setSoKeepAlive(true)
@@ -94,8 +95,8 @@ public class FabServer {
                                 .build())
                         .setConnectionConfig(
                                 ConnectionConfig.custom().setBufferSize(4 * 1024).setCharset(Charsets.UTF_8).build())
-                        .setLocalAddress(mInetAddress)
-                        .setListenerPort(mPort)
+                        .setLocalAddress(java.net.InetAddress.getLoopbackAddress())
+                        .setListenerPort(internalPort)
                         .setServerInfo("AndServer/2.0.0")
                         .registerHandler("*", handler)
                         .setExceptionLogger(ExceptionLogger.NO_OP)
@@ -103,6 +104,8 @@ public class FabServer {
                 try {
                     isRunning = true;
                     mHttpServer.start();
+                    fabscreen.libraries.legacy.server.http.SockJsWebSocketProxy
+                            .getInstance().start(mInetAddress, mPort, internalPort);
 
                     Executors.getInstance().post(new Runnable() {
                         @Override
@@ -113,6 +116,7 @@ public class FabServer {
                     Runtime.getRuntime().addShutdownHook(new Thread() {
                         @Override
                         public void run() {
+                            fabscreen.libraries.legacy.server.http.SockJsWebSocketProxy.getInstance().stop();
                             mHttpServer.shutdown(3, TimeUnit.SECONDS);
                         }
                     });
@@ -137,6 +141,7 @@ public class FabServer {
         Executors.getInstance().execute(new Runnable() {
             @Override
             public void run() {
+                fabscreen.libraries.legacy.server.http.SockJsWebSocketProxy.getInstance().stop();
                 if (mHttpServer != null) {
                     mHttpServer.shutdown(3, TimeUnit.MINUTES);
                     isRunning = false;

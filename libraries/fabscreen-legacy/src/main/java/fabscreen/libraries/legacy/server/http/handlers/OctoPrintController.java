@@ -67,6 +67,8 @@ public class OctoPrintController extends BaseRequestHandler {
             JSONObject options = new JSONObject();
             options.put("ports", new JSONArray().put("UART"));
             options.put("baudrates", new JSONArray().put(115200));
+            options.put("printerProfiles", new JSONArray().put(
+                    new JSONObject().put("id", "_default").put("name", "Snapmaker 2.0")));
 
             JSONObject res = new JSONObject();
             res.put("current", current);

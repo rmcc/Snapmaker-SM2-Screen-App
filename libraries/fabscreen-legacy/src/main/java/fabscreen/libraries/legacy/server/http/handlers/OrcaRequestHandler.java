@@ -68,10 +68,7 @@ class OrcaRequestHandler extends BaseRequestHandler {
                     @RequestParam(name = "file") MultipartFile file) {
         String isNeedPrint = request.getParameter("print");
         if (isNeedPrint == null) {
-            Logger.w("parameter \"print\" not found");
-            response.setStatus(HttpResponse.SC_BAD_REQUEST);
-            response.setBody(new StringBody("parameter \"print\" not found"));
-            return;
+            isNeedPrint = "false";
         }
         if (isMachineStatePrinting() && isNeedPrint.equals("true")) {
             Logger.w("Machine is not in idle status");
