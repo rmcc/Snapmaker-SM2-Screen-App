@@ -14,11 +14,14 @@ import fabscreen.libraries.legacy.lib.DPCHelper;
 import fabscreen.libraries.legacy.lib.LogHelper;
 import fabscreen.libraries.legacy.server.http.HTTPServer;
 import fabscreen.libraries.legacy.server.socket.DiscoverServer;
+import fabscreen.libraries.legacy.server.socket.OctoPrintAdvertise;
 import fabscreen.libraries.legacy.service.SerialPortService;
 
 public class FabScreenApplication extends BaseApplication {
     private static FabScreenApplication sApplication;
     private DiscoverServer mDiscoverServer;
+    private OctoPrintAdvertise mOctoPrintAdvertise;
+
     private HTTPServer mHTTPServer;
 
     public static FabScreenApplication getInstance() {
@@ -84,6 +87,8 @@ public class FabScreenApplication extends BaseApplication {
     public void startDiscoverServer() {
         mDiscoverServer = new DiscoverServer(this);
         mDiscoverServer.start();
+        mOctoPrintAdvertise = new OctoPrintAdvertise(this);
+        mOctoPrintAdvertise.start(8080);
     }
 
     public void stopDiscoverServer() {
@@ -91,6 +96,8 @@ public class FabScreenApplication extends BaseApplication {
             mDiscoverServer.interrupt();
         }
         mDiscoverServer = null;
+        mOctoPrintAdvertise.stop();
+        mOctoPrintAdvertise = null;
     }
 
     public void startHttpServer() {
