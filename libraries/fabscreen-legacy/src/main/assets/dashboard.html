@@ -7,6 +7,7 @@
   <style>
     *{box-sizing:border-box;margin:0;padding:0}
     body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#121212;color:#e0e0e0;line-height:1.4}
+    body.not-fdm .fdm-only{display:none}
     .top{background:#1e1e1e;padding:14px 20px;border-bottom:1px solid #2c2c2c;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:10}
     .title{font-size:18px;font-weight:600;display:flex;align-items:center;gap:10px}
     .sub{font-size:12px;color:#888;font-weight:400}
@@ -14,10 +15,11 @@
     .badge.printing{background:#0d47a1;color:#82b1ff}
     .badge.paused{background:#e65100;color:#ffcc80}
     .badge.error{background:#b71c1c;color:#ff8a80}
-    .grid{max-width:1200px;margin:0 auto;padding:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}
+    .grid{max-width:1200px;margin:0 auto;padding:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
     .card{background:#1e1e1e;border:1px solid #2a2a2a;border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px}
     .card h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:#9e9e9e;border-bottom:1px solid #2a2a2a;padding-bottom:8px}
     .row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+    .sep{border-top:1px solid #2a2a2a;padding-top:10px}
     .bar-bg{width:100%;height:10px;background:#2c2c2c;border-radius:5px;overflow:hidden}
     .bar-fill{height:100%;background:linear-gradient(90deg,#2196f3,#00e676);width:0%;transition:width .4s}
     .stat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
@@ -31,7 +33,10 @@
     button.pri:hover:not(:disabled){background:#1e88e5}
     button.warn{background:#ef6c00;border-color:#ef6c00}
     button.danger{background:#c62828;border-color:#c62828}
-    input[type=number],input[type=text]{background:#262626;color:#fff;border:1px solid #3d3d3d;border-radius:6px;padding:6px 8px;font-size:13px;width:72px}
+    button.sm{padding:4px 8px;font-size:12px}
+    button.xs{padding:2px 8px;font-size:11px}
+    input[type=number],input[type=text],select{background:#262626;color:#fff;border:1px solid #3d3d3d;border-radius:6px;padding:6px 8px;font-size:13px;width:72px}
+    select{width:auto;padding:5px}
     input[type=text].wide{flex:1;width:auto}
     .jog{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center}
     .drop-zone{border:1.5px dashed #3d3d3d;border-radius:8px;padding:12px;text-align:center;font-size:12px;color:#9e9e9e;cursor:pointer;transition:.15s}
@@ -39,7 +44,9 @@
     .file-list{max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:6px}
     .file-item{background:#262626;padding:8px 10px;border-radius:6px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px}
     .file-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;font-family:monospace}
+    .file-sz{color:#888;font-size:11px;white-space:nowrap}
     .auth-bar{max-width:1168px;margin:16px auto 0;padding:12px 16px;background:#261a0d;border:1px solid #ef6c00;border-radius:10px;display:none;flex-direction:column;gap:8px}
+    .hide{display:none}
   </style>
 </head>
 <body>
@@ -50,12 +57,13 @@
     </div>
     <div style="display:flex;align-items:center;gap:8px">
     <button style="padding:4px 8px;font-size:11px" onclick="toggleAuthBox()">API Key</button>
-    <span id="stateBadge" class="badge">CONNECTING</span></div></div>
-    <div id="authBar" class="auth-bar">
+    <span id="stateBadge" class="badge">CONNECTING</span></div>
+  </div>
+  <div id="authBar" class="auth-bar">
     <div style="font-size:13px;color:#ffcc80" id="authMsg">Waiting for authorization on the machine touchscreen (tap <b>Yes</b> to allow this browser), or enter an approved API key below:</div>
     <div class="row"><input id="apiKeyIn" class="wide" type="text" placeholder="API Key">
     <button class="pri" onclick="saveApiKey()">Save &amp; Connect</button>
-    <button onclick="regenApiKey()">New Key</button></div></div>
+    <button onclick="regenApiKey()">New Key</button></div>
   </div>
   <div class="grid">
     <div class="card">
@@ -72,14 +80,14 @@
         <button id="btnResume" class="pri" onclick="jobCmd('pause','resume')" disabled>Resume</button>
         <button id="btnCancel" class="danger" onclick="if(confirm('Cancel print?'))jobCmd('cancel')" disabled>Cancel</button>
       </div>
-      <div class="row" style="border-top:1px solid #2a2a2a;padding-top:10px">
+      <div class="row sep">
         <span>Speed: <input id="inSpeed" type="number" min="10" max="300" value="100" style="width:58px">%
           <button onclick="gcode('M220 S'+$('inSpeed').value)">Set</button></span>
-        <span>Flow: <input id="inFlow" type="number" min="10" max="200" value="100" style="width:58px">%
+        <span class="fdm-only">Flow: <input id="inFlow" type="number" min="10" max="200" value="100" style="width:58px">%
           <button onclick="gcode('M221 S'+$('inFlow').value)">Set</button></span>
       </div>
     </div>
-    <div class="card">
+    <div class="card fdm-only">
       <h2>Temperatures</h2>
       <div class="row">
         <span>Nozzle 0: <b id="t0Act">--</b> / <span id="t0Tgt">0</span>&deg;C</span>
@@ -89,7 +97,7 @@
           <button onclick="setTool(0,0)">Off</button>
         </div>
       </div>
-      <div id="rowT1" class="row" style="display:none">
+      <div id="rowT1" class="row hide">
         <span>Nozzle 1: <b id="t1Act">--</b> / <span id="t1Tgt">0</span>&deg;C</span>
         <div>
           <input id="inT1" type="number" min="0" max="300" value="200">
@@ -107,10 +115,10 @@
       </div>
     </div>
     <div class="card">
-      <h2>Motion &amp; Extruder</h2>
+      <h2 id="motionTitle">Motion &amp; Extruder</h2>
       <div class="row">
         <span>Step:
-          <select id="step" style="background:#262626;color:#fff;border:1px solid #3d3d3d;border-radius:6px;padding:5px">
+          <select id="step">
             <option value="1">1 mm</option>
             <option value="10" selected>10 mm</option>
             <option value="50">50 mm</option>
@@ -127,9 +135,9 @@
         <button class="motion" onclick="jog({x:-1})">X-</button><button class="motion" onclick="home(['x','y'])">Home</button><button class="motion" onclick="jog({x:1})">X+</button><div></div>
         <div></div><button class="motion" onclick="jog({y:-1})">Y-</button><div></div><button class="motion" onclick="jog({z:-1})">Z-</button>
       </div>
-      <div class="row" style="border-top:1px solid #2a2a2a;padding-top:10px">
+      <div class="row sep fdm-only">
         <span>Extruder:
-          <select id="extTool" class="motion" style="display:none;background:#262626;color:#fff;border:1px solid #3d3d3d;border-radius:6px;padding:5px" onchange="selectTool(this.value)">
+          <select id="extTool" class="motion hide" onchange="selectTool(this.value)">
             <option value="tool0">T0</option>
             <option value="tool1">T1</option>
           </select>
@@ -146,10 +154,10 @@
       </div>
     </div>
     <div class="card">
-      <h2>Local Files <button style="float:right;padding:2px 8px;font-size:11px" onclick="loadFiles()">Refresh</button></h2>
+      <h2>Local Files <button class="xs" style="float:right" onclick="loadFiles()">Refresh</button></h2>
       <div id="dropZone" class="drop-zone" onclick="$('fileInput').click()">
         Drop <code>.gcode</code> / <code>.nc</code> / <code>.cnc</code> file here or <b>click to upload</b>
-        <input id="fileInput" type="file" accept=".gcode,.gco,.g,.nc,.cnc" style="display:none" onchange="uploadFiles(this.files);this.value=''">
+        <input id="fileInput" type="file" accept=".gcode,.gco,.g,.nc,.cnc" class="hide" onchange="uploadFiles(this.files);this.value=''">
       </div>
       <label style="font-size:12px;color:#bbb;display:flex;align-items:center;gap:6px;cursor:pointer">
         <input id="chkAutoPrint" type="checkbox"> Start printing immediately after upload
@@ -157,8 +165,12 @@
       <div id="uploadStatus" style="font-size:12px;color:#82b1ff;display:none"></div>
       <div id="fileList" class="file-list"><span style="color:#777;font-size:13px">Loading files...</span></div>
     </div>
-    <div id="addonCard" class="card" style="display:none">
+    <div id="addonCard" class="card">
       <h2>Snapmaker Add-ons</h2>
+      <div class="row">
+        <span>Active tool</span>
+        <b id="activeTool">--</b>
+      </div>
       <div id="encRow" style="display:none;flex-direction:column;gap:10px">
         <div class="row">
           <span>Enclosure LED</span>
@@ -176,41 +188,45 @@
     </div>
   </div>
   <script>
-    const $=id=>document.getElementById(id);
-    let encLed=0,encFan=0,purOn=false;manualAuthOpen=false,wasUnauth=false;
-    function genKey(){return'web-'+Math.random().toString(36).slice(2,10)+Math.random().toString(36).slice(2,10);};
-    function getApiKey(){let k=localStorage.getItem('sm_api_key');if(!k){k=genKey();localStorage.setItem('sm_api_key',k);}return k;};
+    const $=id=>document.getElementById(id),motionEls=document.querySelectorAll('.motion'),workType={{WORKTYPE}};
+    $('activeTool').textContent=['Unknown','3D printing','Laser','CNC'][workType]||'Unknown';
+    let encLed=0,encFan=0,purOn=false,manualAuthOpen=false,wasUnauth=false;
+    if(workType!==1){document.body.classList.add('not-fdm');$('motionTitle').textContent='Motion';}
+    const genKey=()=>'web-'+Math.random().toString(36).slice(2,10)+Math.random().toString(36).slice(2,10);
+    const getApiKey=()=>{let k=localStorage.getItem('sm_api_key');if(!k){k=genKey();localStorage.setItem('sm_api_key',k);}return k;};
     $('apiKeyIn').value=getApiKey();
-    function toggleAuthBox(){manualAuthOpen=!manualAuthOpen;$('authBar').style.display=manualAuthOpen?'flex':'none';};
-    function saveApiKey(){const v=$('apiKeyIn').value.trim();if(!v)return;localStorage.setItem('sm_api_key',v);manualAuthOpen=false;poll();pollAddons();loadFiles();};
-    function regenApiKey(){const k=genKey();$('apiKeyIn').value=k;localStorage.setItem('sm_api_key',k);poll();pollAddons();loadFiles();};
+    function toggleAuthBox(){manualAuthOpen=!manualAuthOpen;$('authBar').style.display=manualAuthOpen?'flex':'none';}
+    function refreshAll(){poll();pollAddons();loadFiles();}
+    function saveApiKey(){const v=$('apiKeyIn').value.trim();if(!v)return;localStorage.setItem('sm_api_key',v);manualAuthOpen=false;refreshAll();}
+    function regenApiKey(){const k=genKey();$('apiKeyIn').value=k;localStorage.setItem('sm_api_key',k);refreshAll();}
     const fmtTime=s=>{if(s==null||s<0)return'--:--';const h=Math.floor(s/3600),m=Math.floor((s%3600)/60),sec=Math.floor(s%60);return(h>0?h+':':'')+String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0');};
-    const fmtSize=b=>{if(b==null)return'';if(b<1024)return b+' B';if(b<1048576)return(b/1024).toFixed(1)+' KB';return(b/1048576).toFixed(1)+' MB';};
-    async function api(url,method='GET',body=null){const opts={method,headers:{'X-Api-Key':getApiKey()}};if(body){opts.headers['Content-Type']='application/json';opts.body=JSON.stringify(body);}const r=await fetch(url,opts);if(r.status===401||r.status===403){wasUnauth=true;$('authBar').style.display='flex';const b=$('stateBadge');b.textContent='UNAUTH';b.className='badge paused';throw new Error('Unauthorized');}if(!manualAuthOpen)$('authBar').style.display='none';if(wasUnauth){wasUnauth=false;loadFiles();pollAddons();}return r.status===204?null:r.json();}
-    async function gcode(cmd){await api('/api/printer/command','POST',{commands:[cmd]});}
+    const fmtSize=b=>b==null?'':(b<1024?b+' B':(b<1048576?(b/1024).toFixed(1)+' KB':(b/1048576).toFixed(1)+' MB'));
+    async function api(url,method='GET',body=null){const opts={method,headers:{'X-Api-Key':getApiKey()}};if(body instanceof FormData)opts.body=body;else if(body){opts.headers['Content-Type']='application/json';opts.body=JSON.stringify(body);}const r=await fetch(url,opts);if(r.status===401||r.status===403){wasUnauth=true;$('authBar').style.display='flex';const b=$('stateBadge');b.textContent='UNAUTH';b.className='badge paused';throw new Error('Unauthorized');}if(!r.ok)throw new Error('HTTP '+r.status);if(!manualAuthOpen)$('authBar').style.display='none';if(wasUnauth){wasUnauth=false;loadFiles();pollAddons();}return r.status===204||!(r.headers.get('content-type')||'').includes('json')?null:r.json();}
+    const gcode=cmd=>api('/api/printer/command','POST',{commands:[cmd]});
     async function jobCmd(command,action){await api('/api/job','POST',action?{command,action}:{command});poll();}
-    async function setTool(idx,t){const targets={};targets['tool'+idx]=t;await api('/api/printer/tool','POST',{command:'target',targets});poll();}
-    async function selectTool(tool){await api('/api/printer/tool','POST',{command:'select',tool});}
-    async function extrude(amount){await api('/api/printer/tool','POST',{command:'extrude',amount});}
+    async function setTool(idx,t){await api('/api/printer/tool','POST',{command:'target',targets:{['tool'+idx]:t}});poll();}
+    const selectTool=tool=>api('/api/printer/tool','POST',{command:'select',tool});
+    const extrude=amount=>api('/api/printer/tool','POST',{command:'extrude',amount});
     async function setBed(target){await api('/api/printer/bed','POST',{command:'target',target});poll();}
-    async function home(axes){await api('/api/printer/printhead','POST',{command:'home',axes});}
-    async function jog(d){const s=+$('step').value;const p={command:'jog'};for(const k in d)p[k]=d[k]*s;await api('/api/printer/printhead','POST',p);}
+    const home=axes=>api('/api/printer/printhead','POST',{command:'home',axes});
+    function jog(d){const s=+$('step').value,p={command:'jog'};for(const k in d)p[k]=d[k]*s;return api('/api/printer/printhead','POST',p);}
     async function sendGcode(){const c=$('gcodeIn').value.trim();if(!c)return;await gcode(c);$('gcodeIn').value='';}
     async function postAddon(payload){await api('/api/snapmaker/addons','POST',payload);pollAddons();}
-    function toggleEncLed(){postAddon({enclosureLed:encLed>0?0:100});}
-    function toggleEncFan(){postAddon({enclosureFan:encFan>0?0:100});}
-    function togglePurifier(){postAddon({airPurifierOn:!purOn});}
+    const toggleEncLed=()=>postAddon({enclosureLed:encLed>0?0:100});
+    const toggleEncFan=()=>postAddon({enclosureFan:encFan>0?0:100});
+    const togglePurifier=()=>postAddon({airPurifierOn:!purOn});
     async function printFile(n){if(confirm('Start printing '+n+'?')){await api('/api/files/local/'+encodeURIComponent(n),'POST',{command:'select',print:true});poll();}}
     async function delFile(n){if(confirm('Delete '+n+'?')){await api('/api/files/local/'+encodeURIComponent(n),'DELETE');loadFiles();}}
-    async function loadFiles(){try{const d=await api('/api/files/local');const list=$('fileList');if(!d.files||!d.files.length){list.innerHTML='<span style="color:#777;font-size:13px">No G-code files stored.</span>';return;}list.innerHTML=d.files.map(f=>`<div class="file-item"><span class="file-name" title="${f.name}">${f.name}</span><span style="color:#888;font-size:11px;white-space:nowrap">${fmtSize(f.size)}</span><button class="pri" style="padding:4px 8px;font-size:12px" onclick="printFile('${f.name}')">Print</button><button class="danger" style="padding:4px 8px;font-size:12px" onclick="delFile('${f.name}')">Del</button></div>`).join('');}catch(e){}}
-    async function pollAddons(){try{const a=await api('/api/snapmaker/addons');if(a.enclosureReady||a.airPurifierReady){$('addonCard').style.display='flex';}if(a.enclosureReady){$('encRow').style.display='flex';encLed=a.enclosureLed;$('btnEncLed').textContent=encLed>0?'ON':'OFF';$('btnEncLed').className=encLed>0?'pri':'';encFan=a.enclosureFan;$('btnEncFan').textContent=encFan>0?(encFan===100?'ON':encFan+'%'):'OFF';$('btnEncFan').className=encFan>0?'pri':'';}if(a.airPurifierReady){$('purRow').style.display='flex';purOn=a.airPurifierOn;$('btnPur').textContent=purOn?'ON':'OFF';$('btnPur').className=purOn?'pri':'';}}catch(e){}}
-    async function poll(){try{const[p,j]=await Promise.all([api('/api/printer'),api('/api/job')]);const st=p.state.text,f=p.state.flags;const b=$('stateBadge');b.textContent=st.toUpperCase();b.className='badge '+(f.error?'error':(f.paused?'paused':(f.printing?'printing':'')));$('btnPause').disabled=!f.printing;$('btnResume').disabled=!f.paused;$('btnCancel').disabled=!(f.printing||f.paused);document.querySelectorAll('.motion').forEach(el=>el.disabled=f.printing);$('t0Act').textContent=p.temperature.tool0.actual.toFixed(1);$('t0Tgt').textContent=p.temperature.tool0.target;if(p.temperature.tool1){$('rowT1').style.display='flex';$('extTool').style.display='inline-block';$('t1Act').textContent=p.temperature.tool1.actual.toFixed(1);$('t1Tgt').textContent=p.temperature.tool1.target;}$('bedAct').textContent=p.temperature.bed.actual.toFixed(1);$('bedTgt').textContent=p.temperature.bed.target;const active=f.printing||f.paused;$('jobFile').textContent=active&&j.job.file.name?j.job.file.name:'Idle';const pct=active&&j.progress.completion!=null?j.progress.completion:0;$('progBar').style.width=pct.toFixed(1)+'%';$('progPct').textContent=pct.toFixed(1)+'%';$('timeEl').textContent=active?fmtTime(j.progress.printTime):'00:00';$('timeRem').textContent=active?fmtTime(j.progress.printTimeLeft):'--:--';}catch(e){if(e.message!=='Unauthorized'){$('stateBadge').textContent='OFFLINE';$('stateBadge').className='badge error';}}}
+    function mkBtn(cls,txt,fn){const b=document.createElement('button');b.className=cls;b.textContent=txt;b.onclick=fn;return b;}
+    async function loadFiles(){try{const d=await api('/api/files/local'),list=$('fileList');if(!d.files||!d.files.length){list.innerHTML='<span style="color:#777;font-size:13px">No G-code files stored.</span>';return;}const frag=document.createDocumentFragment();for(const f of d.files){const row=document.createElement('div');row.className='file-item';const nm=document.createElement('span');nm.className='file-name';nm.title=f.name;nm.textContent=f.name;const sz=document.createElement('span');sz.className='file-sz';sz.textContent=fmtSize(f.size);row.append(nm,sz,mkBtn('pri sm','Print',()=>printFile(f.name)),mkBtn('danger sm','Del',()=>delFile(f.name)));frag.appendChild(row);}list.innerHTML='';list.appendChild(frag);}catch(e){}}
+    async function pollAddons(){try{const a=await api('/api/snapmaker/addons');if(a.enclosureReady){$('encRow').style.display='flex';encLed=a.enclosureLed;$('btnEncLed').textContent=encLed>0?'ON':'OFF';$('btnEncLed').className=encLed>0?'pri':'';encFan=a.enclosureFan;$('btnEncFan').textContent=encFan>0?(encFan===100?'ON':encFan+'%'):'OFF';$('btnEncFan').className=encFan>0?'pri':'';}if(a.airPurifierReady){$('purRow').style.display='flex';purOn=a.airPurifierOn;$('btnPur').textContent=purOn?'ON':'OFF';$('btnPur').className=purOn?'pri':'';}}catch(e){}}
+    async function poll(){try{const[p,j]=await Promise.all([api('/api/printer'),api('/api/job')]);const st=p.state.text,f=p.state.flags,b=$('stateBadge');b.textContent=st.toUpperCase();b.className='badge '+(f.error?'error':(f.paused?'paused':(f.printing?'printing':'')));$('btnPause').disabled=!f.printing;$('btnResume').disabled=!f.paused;$('btnCancel').disabled=!(f.printing||f.paused);for(const el of motionEls)el.disabled=f.printing;if(workType===1&&p.temperature){const t=p.temperature;$('t0Act').textContent=t.tool0.actual.toFixed(1);$('t0Tgt').textContent=t.tool0.target;if(t.tool1){$('rowT1').style.display='flex';$('extTool').style.display='inline-block';$('t1Act').textContent=t.tool1.actual.toFixed(1);$('t1Tgt').textContent=t.tool1.target;}$('bedAct').textContent=t.bed.actual.toFixed(1);$('bedTgt').textContent=t.bed.target;}const active=f.printing||f.paused;$('jobFile').textContent=active&&j.job.file.name?j.job.file.name:'Idle';const pct=active&&j.progress.completion!=null?j.progress.completion:0;$('progBar').style.width=pct.toFixed(1)+'%';$('progPct').textContent=pct.toFixed(1)+'%';$('timeEl').textContent=active?fmtTime(j.progress.printTime):'00:00';$('timeRem').textContent=active?fmtTime(j.progress.printTimeLeft):'--:--';}catch(e){if(e.message!=='Unauthorized'){$('stateBadge').textContent='OFFLINE';$('stateBadge').className='badge error';}}}
     const dz=$('dropZone');
     dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('dragover');});
     dz.addEventListener('dragleave',()=>dz.classList.remove('dragover'));
     dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('dragover');if(e.dataTransfer.files.length)uploadFiles(e.dataTransfer.files);});
-    async function uploadFiles(files){const st=$('uploadStatus'),autoPrint=$('chkAutoPrint').checked;st.style.display='block';let lastFile=null;for(const file of files){st.textContent='Uploading '+file.name+'...';const fd=new FormData();fd.append('file',file,file.name);try{const r=await fetch('/api/files/local',{method:'POST',body:fd});if(!r.ok)throw new Error('HTTP '+r.status);lastFile=file.name;st.textContent='Uploaded '+file.name;}catch(e){st.textContent='Upload failed ('+file.name+'): '+e.message;return;}}await loadFiles();if(autoPrint&&lastFile){st.textContent='Starting '+lastFile+'...';await api('/api/files/local/'+encodeURIComponent(lastFile),'POST',{command:'select',print:true});poll();}setTimeout(()=>{st.style.display='none';},3000);}
-    poll();pollAddons();loadFiles();setInterval(poll,1500);setInterval(pollAddons,5000);
+    async function uploadFiles(files){const st=$('uploadStatus'),autoPrint=$('chkAutoPrint').checked;st.style.display='block';let lastFile=null;for(const file of files){st.textContent='Uploading '+file.name+'...';const fd=new FormData();fd.append('file',file,file.name);try{await api('/api/files/local','POST',fd);lastFile=file.name;st.textContent='Uploaded '+file.name;}catch(e){st.textContent='Upload failed ('+file.name+'): '+e.message;return;}}await loadFiles();if(autoPrint&&lastFile){st.textContent='Starting '+lastFile+'...';await api('/api/files/local/'+encodeURIComponent(lastFile),'POST',{command:'select',print:true});poll();}setTimeout(()=>{st.style.display='none';},3000);}
+    refreshAll();setInterval(poll,1500);setInterval(pollAddons,5000);
   </script>
 </body>
 </html>

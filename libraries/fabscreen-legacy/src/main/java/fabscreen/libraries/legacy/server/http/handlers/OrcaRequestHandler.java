@@ -208,10 +208,15 @@ class OrcaRequestHandler extends BaseRequestHandler {
         String ip = getIPAddress();
         String macAddr = getMacAddr();
         String firmware = getCurrentVersion();
+        MachineController.WorkType workType = getModel().getMachineController().getWorkType();
+        int workTypeInt = workType == MachineController.WorkType.FDM ? 1 :
+                          (workType == MachineController.WorkType.LASER ? 2 :
+                          (workType == MachineController.WorkType.CNC ? 3 : 0));
 
         String html = loadAssetText("dashboard.html")
                 .replace("{{TITLE}}", title)
                 .replace("{{MODEL}}", modelName)
+                .replace("{{WORKTYPE}}", String.valueOf(workTypeInt))
                 .replace("{{IP}}", ip != null ? ip : "")
                 .replace("{{MAC}}", macAddr != null ? macAddr : "")
                 .replace("{{FIRMWARE}}", firmware != null ? firmware : "");
