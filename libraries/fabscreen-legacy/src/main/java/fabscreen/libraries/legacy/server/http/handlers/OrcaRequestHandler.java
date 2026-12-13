@@ -213,17 +213,43 @@ class OrcaRequestHandler extends BaseRequestHandler {
                           (workType == MachineController.WorkType.LASER ? 2 :
                           (workType == MachineController.WorkType.CNC ? 3 : 0));
 
+        long buildTime = 0L;
+        try {
+            buildTime = BaseApplication.getInstance()
+                    .getPackageManager()
+                    .getPackageInfo(BaseApplication.getInstance().getPackageName(), 0)
+                    .lastUpdateTime;
+        } catch (Exception ignored) {}
+
         String html = loadAssetText("dashboard.html")
                 .replace("{{TITLE}}", title)
                 .replace("{{MODEL}}", modelName)
                 .replace("{{WORKTYPE}}", String.valueOf(workTypeInt))
                 .replace("{{IP}}", ip != null ? ip : "")
                 .replace("{{MAC}}", macAddr != null ? macAddr : "")
-                .replace("{{FIRMWARE}}", firmware != null ? firmware : "");
+                .replace("{{FIRMWARE}}", firmware != null ? firmware : "")
+                .replace("{{BUILD_TIME}}", String.valueOf(buildTime));
 
         response.setHeader("Content-Type", "text/html; charset=utf-8");
+        response.setHeader("Cache-Control", "no-cache");
         response.setStatus(StatusCode.SC_OK);
         response.setBody(new StringBody(html));
+    }
+
+    @GetMapping(value = "/dashboard.css")
+    void getCss(HttpResponse response) {
+        response.setHeader("Content-Type", "text/css; charset=utf-8");
+        response.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+        response.setStatus(StatusCode.SC_OK);
+        response.setBody(new StringBody(loadAssetText("dashboard.css")));
+    }
+
+    @GetMapping(value = "/dashboard.js")
+    void getJs(HttpResponse response) {
+        response.setHeader("Content-Type", "application/javascript; charset=utf-8");
+        response.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+        response.setStatus(StatusCode.SC_OK);
+        response.setBody(new StringBody(loadAssetText("dashboard.js")));
     }
 
     private String loadAssetText(String fileName) {

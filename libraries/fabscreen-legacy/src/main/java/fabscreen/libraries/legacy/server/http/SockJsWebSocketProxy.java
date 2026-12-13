@@ -227,6 +227,8 @@ public class SockJsWebSocketProxy {
 
             final boolean[] open = {true};
             final boolean[] authed = {false};
+            final long[] lastLogSeq = {LOG_SEQ.get()};
+
             pool.execute(() -> {
                 try {
                     while (running && open[0] && !client.isClosed()) {
@@ -276,7 +278,7 @@ public class SockJsWebSocketProxy {
                                     authed[0] = true;
                                     sendPayload(out, rawWs, buildConnectedJson(true));
                                     sendPayload(out, rawWs, buildHistoryJson());
-                                    sendPayload(out, rawWs, buildCurrentJson());
+                                    sendPayload(out, rawWs, buildCurrentJson(lastLogSeq));
                                 } else {
                                     sendPayload(out, rawWs, buildConnectedJson(false));
                                 }
@@ -294,7 +296,7 @@ public class SockJsWebSocketProxy {
                 Thread.sleep(1000L);
                 if (!open[0] || client.isClosed()) break;
                 if (authed[0]) {
-                    sendPayload(out, rawWs, buildCurrentJson());
+                    sendPayload(out, rawWs, buildCurrentJson(lastLogSeq));
                 } else if (!rawWs) {
                     sendTextFrame(out, "h");
                 }
@@ -398,14 +400,14 @@ public class SockJsWebSocketProxy {
     }
 
     private String buildHistoryJson() {
-        return buildStatePayload("history");
+        return buildStatePayload("history", null);
     }
 
-    private String buildCurrentJson() {
-        return buildStatePayload("current");
+    private String buildCurrentJson(long[] lastLogSeq) {
+        return buildStatePayload("current", lastLogSeq);
     }
 
-    private String buildStatePayload(String rootKey) {
+    private String buildStatePayload(String rootKey, long[] lastLogSeq) {
         try {
             Model model = BaseApplication.getInstance().getModel();
             FabPacketContent.MachineStatus status = model.getMachineController().getMachineStatus();
@@ -416,11 +418,15 @@ public class SockJsWebSocketProxy {
             boolean active = isPrinting || isPaused;
 
             JSONArray logsArray = new JSONArray();
-            if ("current".equals(rootKey)) {
-                String logLine;
-                while ((logLine = SERIAL_LOGS.poll()) != null) {
-                    logsArray.put(logLine);
+            if ("current".equals(rootKey) && lastLogSeq != null) {
+                long maxSeq = lastLogSeq[0];
+                for (LogEntry entry : SERIAL_LOGS) {
+                    if (entry.seq > maxSeq) {
+                        logsArray.put(entry.line);
+                        maxSeq = entry.seq;
+                    }
                 }
+                lastLogSeq[0] = maxSeq;
             }
 
             JSONObject flags = new JSONObject()
@@ -545,14 +551,26 @@ public class SockJsWebSocketProxy {
         return new long[]{cachedJobFileSize, cachedJobFileDate};
     }
 
-    private static final java.util.concurrent.ConcurrentLinkedQueue<String> SERIAL_LOGS =
-            new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private static final class LogEntry {
+        final long seq;
+        final String line;
+        LogEntry(long seq, String line) {
+            this.seq = seq;
+            this.line = line;
+        }
+    }
+
+    private static final java.util.concurrent.atomic.AtomicLong LOG_SEQ =
+            new java.util.concurrent.atomic.AtomicLong(0);
+    private static final java.util.concurrent.ConcurrentLinkedDeque<LogEntry> SERIAL_LOGS =
+            new java.util.concurrent.ConcurrentLinkedDeque<>();
 
     public static void logSerial(String line) {
         if (line == null || line.isEmpty()) return;
-        SERIAL_LOGS.offer(line);
+        long seq = LOG_SEQ.incrementAndGet();
+        SERIAL_LOGS.offerLast(new LogEntry(seq, line));
         while (SERIAL_LOGS.size() > 200) {
-            SERIAL_LOGS.poll();
+            SERIAL_LOGS.pollFirst();
         }
     }
 }

@@ -1,232 +1,202 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>{{TITLE}}</title>
-  <style>
-    *{box-sizing:border-box;margin:0;padding:0}
-    body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#121212;color:#e0e0e0;line-height:1.4}
-    body.not-fdm .fdm-only{display:none}
-    .top{background:#1e1e1e;padding:14px 20px;border-bottom:1px solid #2c2c2c;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:10}
-    .title{font-size:18px;font-weight:600;display:flex;align-items:center;gap:10px}
-    .sub{font-size:12px;color:#888;font-weight:400}
-    .badge{padding:4px 12px;border-radius:12px;font-size:12px;font-weight:600;background:#1b5e20;color:#69f0ae}
-    .badge.printing{background:#0d47a1;color:#82b1ff}
-    .badge.paused{background:#e65100;color:#ffcc80}
-    .badge.error{background:#b71c1c;color:#ff8a80}
-    .grid{max-width:1200px;margin:0 auto;padding:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
-    .card{background:#1e1e1e;border:1px solid #2a2a2a;border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px}
-    .card h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:#9e9e9e;border-bottom:1px solid #2a2a2a;padding-bottom:8px}
-    .row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-    .sep{border-top:1px solid #2a2a2a;padding-top:10px}
-    .bar-bg{width:100%;height:10px;background:#2c2c2c;border-radius:5px;overflow:hidden}
-    .bar-fill{height:100%;background:linear-gradient(90deg,#2196f3,#00e676);width:0%;transition:width .4s}
-    .stat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
-    .stat{background:#262626;padding:8px;border-radius:6px}
-    .stat-lbl{font-size:11px;color:#888}
-    .stat-val{font-size:15px;font-weight:600;font-family:monospace;margin-top:2px}
-    button{background:#2c2c2c;color:#fff;border:1px solid #3d3d3d;border-radius:6px;padding:7px 12px;font-size:13px;cursor:pointer;transition:.15s}
-    button:hover:not(:disabled){background:#383838;border-color:#2196f3}
-    button:disabled{opacity:.4;cursor:not-allowed}
-    button.pri{background:#1976d2;border-color:#1976d2}
-    button.pri:hover:not(:disabled){background:#1e88e5}
-    button.warn{background:#ef6c00;border-color:#ef6c00}
-    button.danger{background:#c62828;border-color:#c62828}
-    button.sm{padding:4px 8px;font-size:12px}
-    button.xs{padding:2px 8px;font-size:11px}
-    input[type=number],input[type=text],select{background:#262626;color:#fff;border:1px solid #3d3d3d;border-radius:6px;padding:6px 8px;font-size:13px;width:72px}
-    select{width:auto;padding:5px}
-    input[type=text].wide{flex:1;width:auto}
-    .jog{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center}
-    .drop-zone{border:1.5px dashed #3d3d3d;border-radius:8px;padding:12px;text-align:center;font-size:12px;color:#9e9e9e;cursor:pointer;transition:.15s}
-    .drop-zone.dragover{border-color:#2196f3;background:#1a2634;color:#fff}
-    .file-list{max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:6px}
-    .file-item{background:#262626;padding:8px 10px;border-radius:6px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px}
-    .file-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;font-family:monospace}
-    .file-sz{color:#888;font-size:11px;white-space:nowrap}
-    .auth-bar{max-width:1168px;margin:16px auto 0;padding:12px 16px;background:#261a0d;border:1px solid #ef6c00;border-radius:10px;display:none;flex-direction:column;gap:8px}
-    .hide{display:none}
-  </style>
+  <link rel="stylesheet" href="/dashboard.css?v={{BUILD_TIME}}">
+  <script>window.SM_WORKTYPE = {{WORKTYPE}};</script>
+  <script src="/dashboard.js?v={{BUILD_TIME}}" defer></script>
 </head>
 <body>
-  <div class="top">
-    <div class="title">
+  <header class="navbar">
+    <div class="brand">
       <span>{{TITLE}}</span>
-      <span class="sub">{{MODEL}} &bull; {{IP}} ({{MAC}}) &bull; {{FIRMWARE}}</span>
+      <span class="meta">{{MODEL}} &bull; {{IP}} ({{MAC}}) &bull; {{FIRMWARE}}</span>
     </div>
-    <div style="display:flex;align-items:center;gap:8px">
-    <button style="padding:4px 8px;font-size:11px" onclick="toggleAuthBox()">API Key</button>
-    <span id="stateBadge" class="badge">CONNECTING</span></div>
-  </div>
+    <div class="nav-right">
+      <button class="btn-sm" onclick="toggleAuthBox()">API Key</button>
+      <span id="stateBadge" class="pill">CONNECTING</span>
+    </div>
+  </header>
+
   <div id="authBar" class="auth-bar">
-    <div style="font-size:13px;color:#ffcc80" id="authMsg">Waiting for authorization on the machine touchscreen (tap <b>Yes</b> to allow this browser), or enter an approved API key below:</div>
-    <div class="row"><input id="apiKeyIn" class="wide" type="text" placeholder="API Key">
-    <button class="pri" onclick="saveApiKey()">Save &amp; Connect</button>
-    <button onclick="regenApiKey()">New Key</button></div>
-  </div>
-  <div class="grid">
-    <div class="card">
-      <h2>Print Job</h2>
-      <div id="jobFile" style="font-family:monospace;font-size:14px;color:#fff">Idle</div>
-      <div class="bar-bg"><div id="progBar" class="bar-fill"></div></div>
-      <div class="stat-grid">
-        <div class="stat"><div class="stat-lbl">PROGRESS</div><div id="progPct" class="stat-val">0.0%</div></div>
-        <div class="stat"><div class="stat-lbl">ELAPSED</div><div id="timeEl" class="stat-val">00:00</div></div>
-        <div class="stat"><div class="stat-lbl">REMAINING</div><div id="timeRem" class="stat-val">--:--</div></div>
-      </div>
-      <div class="row">
-        <button id="btnPause" class="warn" onclick="jobCmd('pause','pause')" disabled>Pause</button>
-        <button id="btnResume" class="pri" onclick="jobCmd('pause','resume')" disabled>Resume</button>
-        <button id="btnCancel" class="danger" onclick="if(confirm('Cancel print?'))jobCmd('cancel')" disabled>Cancel</button>
-      </div>
-      <div class="row sep">
-        <span>Speed: <input id="inSpeed" type="number" min="10" max="300" value="100" style="width:58px">%
-          <button onclick="gcode('M220 S'+$('inSpeed').value)">Set</button></span>
-        <span class="fdm-only">Flow: <input id="inFlow" type="number" min="10" max="200" value="100" style="width:58px">%
-          <button onclick="gcode('M221 S'+$('inFlow').value)">Set</button></span>
-      </div>
-    </div>
-    <div class="card fdm-only">
-      <h2>Temperatures</h2>
-      <div class="row">
-        <span>Nozzle 0: <b id="t0Act">--</b> / <span id="t0Tgt">0</span>&deg;C</span>
-        <div>
-          <input id="inT0" type="number" min="0" max="300" value="200">
-          <button class="pri" onclick="setTool(0,+$('inT0').value)">Set</button>
-          <button onclick="setTool(0,0)">Off</button>
-        </div>
-      </div>
-      <div id="rowT1" class="row hide">
-        <span>Nozzle 1: <b id="t1Act">--</b> / <span id="t1Tgt">0</span>&deg;C</span>
-        <div>
-          <input id="inT1" type="number" min="0" max="300" value="200">
-          <button class="pri" onclick="setTool(1,+$('inT1').value)">Set</button>
-          <button onclick="setTool(1,0)">Off</button>
-        </div>
-      </div>
-      <div class="row">
-        <span>Heated Bed: <b id="bedAct">--</b> / <span id="bedTgt">0</span>&deg;C</span>
-        <div>
-          <input id="inBed" type="number" min="0" max="110" value="60">
-          <button class="pri" onclick="setBed(+$('inBed').value)">Set</button>
-          <button onclick="setBed(0)">Off</button>
-        </div>
-      </div>
-    </div>
-    <div class="card">
-      <h2 id="motionTitle">Motion &amp; Extruder</h2>
-      <div class="row">
-        <span>Step:
-          <select id="step">
-            <option value="1">1 mm</option>
-            <option value="10" selected>10 mm</option>
-            <option value="50">50 mm</option>
-          </select>
-        </span>
-        <div>
-          <button class="motion" onclick="home(['x','y','z'])">Home All</button>
-          <button class="motion" onclick="home(['x','y'])">XY</button>
-          <button class="motion" onclick="home(['z'])">Z</button>
-        </div>
-      </div>
-      <div class="jog">
-        <div></div><button class="motion" onclick="jog({y:1})">Y+</button><div></div><button class="motion" onclick="jog({z:1})">Z+</button>
-        <button class="motion" onclick="jog({x:-1})">X-</button><button class="motion" onclick="home(['x','y'])">Home</button><button class="motion" onclick="jog({x:1})">X+</button><div></div>
-        <div></div><button class="motion" onclick="jog({y:-1})">Y-</button><div></div><button class="motion" onclick="jog({z:-1})">Z-</button>
-      </div>
-      <div class="row sep fdm-only">
-        <span>Extruder:
-          <select id="extTool" class="motion hide" onchange="selectTool(this.value)">
-            <option value="tool0">T0</option>
-            <option value="tool1">T1</option>
-          </select>
-          <input id="extLen" class="motion" type="number" min="1" max="100" value="10" style="width:56px"> mm
-        </span>
-        <div>
-          <button class="motion" onclick="extrude(-+$('extLen').value)">Retract</button>
-          <button class="motion pri" onclick="extrude(+$('extLen').value)">Extrude</button>
-        </div>
-      </div>
-      <div class="row" style="margin-top:4px">
-        <input id="gcodeIn" class="wide" type="text" placeholder="Send G-code (e.g. M114, G28)" onkeydown="if(event.key==='Enter')sendGcode()">
-        <button class="pri" onclick="sendGcode()">Send</button>
-      </div>
-    </div>
-    <div class="card">
-      <h2>Local Files <button class="xs" style="float:right" onclick="loadFiles()">Refresh</button></h2>
-      <div id="dropZone" class="drop-zone" onclick="$('fileInput').click()">
-        Drop <code>.gcode</code> / <code>.nc</code> / <code>.cnc</code> file here or <b>click to upload</b>
-        <input id="fileInput" type="file" accept=".gcode,.gco,.g,.nc,.cnc" class="hide" onchange="uploadFiles(this.files);this.value=''">
-      </div>
-      <label style="font-size:12px;color:#bbb;display:flex;align-items:center;gap:6px;cursor:pointer">
-        <input id="chkAutoPrint" type="checkbox"> Start printing immediately after upload
-      </label>
-      <div id="uploadStatus" style="font-size:12px;color:#82b1ff;display:none"></div>
-      <div id="fileList" class="file-list"><span style="color:#777;font-size:13px">Loading files...</span></div>
-    </div>
-    <div id="addonCard" class="card">
-      <h2>Snapmaker Add-ons</h2>
-      <div class="row">
-        <span>Active tool</span>
-        <b id="activeTool">--</b>
-      </div>
-      <div id="encRow" style="display:none;flex-direction:column;gap:10px">
-        <div class="row">
-          <span>Enclosure LED</span>
-          <button id="btnEncLed" onclick="toggleEncLed()">OFF</button>
-        </div>
-        <div class="row">
-          <span>Enclosure Fan</span>
-          <button id="btnEncFan" onclick="toggleEncFan()">OFF</button>
-        </div>
-      </div>
-      <div id="purRow" class="row" style="display:none">
-        <span>Air Purifier</span>
-        <button id="btnPur" onclick="togglePurifier()">OFF</button>
-      </div>
+    <div class="auth-msg">Waiting for touchscreen approval (tap <b>Yes</b>), or enter an approved API key:</div>
+    <div class="row">
+      <input id="apiKeyIn" type="text" placeholder="API Key" class="grow">
+      <button class="btn-pri" onclick="saveApiKey()">Save &amp; Connect</button>
+      <button onclick="regenApiKey()">New Key</button>
     </div>
   </div>
-  <script>
-    const $=id=>document.getElementById(id),motionEls=document.querySelectorAll('.motion'),workType={{WORKTYPE}};
-    $('activeTool').textContent=['Unknown','3D printing','Laser','CNC'][workType]||'Unknown';
-    let encLed=0,encFan=0,purOn=false,manualAuthOpen=false,wasUnauth=false;
-    if(workType!==1){document.body.classList.add('not-fdm');$('motionTitle').textContent='Motion';}
-    const genKey=()=>'web-'+Math.random().toString(36).slice(2,10)+Math.random().toString(36).slice(2,10);
-    const getApiKey=()=>{let k=localStorage.getItem('sm_api_key');if(!k){k=genKey();localStorage.setItem('sm_api_key',k);}return k;};
-    $('apiKeyIn').value=getApiKey();
-    function toggleAuthBox(){manualAuthOpen=!manualAuthOpen;$('authBar').style.display=manualAuthOpen?'flex':'none';}
-    function refreshAll(){poll();pollAddons();loadFiles();}
-    function saveApiKey(){const v=$('apiKeyIn').value.trim();if(!v)return;localStorage.setItem('sm_api_key',v);manualAuthOpen=false;refreshAll();}
-    function regenApiKey(){const k=genKey();$('apiKeyIn').value=k;localStorage.setItem('sm_api_key',k);refreshAll();}
-    const fmtTime=s=>{if(s==null||s<0)return'--:--';const h=Math.floor(s/3600),m=Math.floor((s%3600)/60),sec=Math.floor(s%60);return(h>0?h+':':'')+String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0');};
-    const fmtSize=b=>b==null?'':(b<1024?b+' B':(b<1048576?(b/1024).toFixed(1)+' KB':(b/1048576).toFixed(1)+' MB'));
-    async function api(url,method='GET',body=null){const opts={method,headers:{'X-Api-Key':getApiKey()}};if(body instanceof FormData)opts.body=body;else if(body){opts.headers['Content-Type']='application/json';opts.body=JSON.stringify(body);}const r=await fetch(url,opts);if(r.status===401||r.status===403){wasUnauth=true;$('authBar').style.display='flex';const b=$('stateBadge');b.textContent='UNAUTH';b.className='badge paused';throw new Error('Unauthorized');}if(!r.ok)throw new Error('HTTP '+r.status);if(!manualAuthOpen)$('authBar').style.display='none';if(wasUnauth){wasUnauth=false;loadFiles();pollAddons();}return r.status===204||!(r.headers.get('content-type')||'').includes('json')?null:r.json();}
-    const gcode=cmd=>api('/api/printer/command','POST',{commands:[cmd]});
-    async function jobCmd(command,action){await api('/api/job','POST',action?{command,action}:{command});poll();}
-    async function setTool(idx,t){await api('/api/printer/tool','POST',{command:'target',targets:{['tool'+idx]:t}});poll();}
-    const selectTool=tool=>api('/api/printer/tool','POST',{command:'select',tool});
-    const extrude=amount=>api('/api/printer/tool','POST',{command:'extrude',amount});
-    async function setBed(target){await api('/api/printer/bed','POST',{command:'target',target});poll();}
-    const home=axes=>api('/api/printer/printhead','POST',{command:'home',axes});
-    function jog(d){const s=+$('step').value,p={command:'jog'};for(const k in d)p[k]=d[k]*s;return api('/api/printer/printhead','POST',p);}
-    async function sendGcode(){const c=$('gcodeIn').value.trim();if(!c)return;await gcode(c);$('gcodeIn').value='';}
-    async function postAddon(payload){await api('/api/snapmaker/addons','POST',payload);pollAddons();}
-    const toggleEncLed=()=>postAddon({enclosureLed:encLed>0?0:100});
-    const toggleEncFan=()=>postAddon({enclosureFan:encFan>0?0:100});
-    const togglePurifier=()=>postAddon({airPurifierOn:!purOn});
-    async function printFile(n){if(confirm('Start printing '+n+'?')){await api('/api/files/local/'+encodeURIComponent(n),'POST',{command:'select',print:true});poll();}}
-    async function delFile(n){if(confirm('Delete '+n+'?')){await api('/api/files/local/'+encodeURIComponent(n),'DELETE');loadFiles();}}
-    function mkBtn(cls,txt,fn){const b=document.createElement('button');b.className=cls;b.textContent=txt;b.onclick=fn;return b;}
-    async function loadFiles(){try{const d=await api('/api/files/local'),list=$('fileList');if(!d.files||!d.files.length){list.innerHTML='<span style="color:#777;font-size:13px">No G-code files stored.</span>';return;}const frag=document.createDocumentFragment();for(const f of d.files){const row=document.createElement('div');row.className='file-item';const nm=document.createElement('span');nm.className='file-name';nm.title=f.name;nm.textContent=f.name;const sz=document.createElement('span');sz.className='file-sz';sz.textContent=fmtSize(f.size);row.append(nm,sz,mkBtn('pri sm','Print',()=>printFile(f.name)),mkBtn('danger sm','Del',()=>delFile(f.name)));frag.appendChild(row);}list.innerHTML='';list.appendChild(frag);}catch(e){}}
-    async function pollAddons(){try{const a=await api('/api/snapmaker/addons');if(a.enclosureReady){$('encRow').style.display='flex';encLed=a.enclosureLed;$('btnEncLed').textContent=encLed>0?'ON':'OFF';$('btnEncLed').className=encLed>0?'pri':'';encFan=a.enclosureFan;$('btnEncFan').textContent=encFan>0?(encFan===100?'ON':encFan+'%'):'OFF';$('btnEncFan').className=encFan>0?'pri':'';}if(a.airPurifierReady){$('purRow').style.display='flex';purOn=a.airPurifierOn;$('btnPur').textContent=purOn?'ON':'OFF';$('btnPur').className=purOn?'pri':'';}}catch(e){}}
-    async function poll(){try{const[p,j]=await Promise.all([api('/api/printer'),api('/api/job')]);const st=p.state.text,f=p.state.flags,b=$('stateBadge');b.textContent=st.toUpperCase();b.className='badge '+(f.error?'error':(f.paused?'paused':(f.printing?'printing':'')));$('btnPause').disabled=!f.printing;$('btnResume').disabled=!f.paused;$('btnCancel').disabled=!(f.printing||f.paused);for(const el of motionEls)el.disabled=f.printing;if(workType===1&&p.temperature){const t=p.temperature;$('t0Act').textContent=t.tool0.actual.toFixed(1);$('t0Tgt').textContent=t.tool0.target;if(t.tool1){$('rowT1').style.display='flex';$('extTool').style.display='inline-block';$('t1Act').textContent=t.tool1.actual.toFixed(1);$('t1Tgt').textContent=t.tool1.target;}$('bedAct').textContent=t.bed.actual.toFixed(1);$('bedTgt').textContent=t.bed.target;}const active=f.printing||f.paused;$('jobFile').textContent=active&&j.job.file.name?j.job.file.name:'Idle';const pct=active&&j.progress.completion!=null?j.progress.completion:0;$('progBar').style.width=pct.toFixed(1)+'%';$('progPct').textContent=pct.toFixed(1)+'%';$('timeEl').textContent=active?fmtTime(j.progress.printTime):'00:00';$('timeRem').textContent=active?fmtTime(j.progress.printTimeLeft):'--:--';}catch(e){if(e.message!=='Unauthorized'){$('stateBadge').textContent='OFFLINE';$('stateBadge').className='badge error';}}}
-    const dz=$('dropZone');
-    dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('dragover');});
-    dz.addEventListener('dragleave',()=>dz.classList.remove('dragover'));
-    dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('dragover');if(e.dataTransfer.files.length)uploadFiles(e.dataTransfer.files);});
-    async function uploadFiles(files){const st=$('uploadStatus'),autoPrint=$('chkAutoPrint').checked;st.style.display='block';let lastFile=null;for(const file of files){st.textContent='Uploading '+file.name+'...';const fd=new FormData();fd.append('file',file,file.name);try{await api('/api/files/local','POST',fd);lastFile=file.name;st.textContent='Uploaded '+file.name;}catch(e){st.textContent='Upload failed ('+file.name+'): '+e.message;return;}}await loadFiles();if(autoPrint&&lastFile){st.textContent='Starting '+lastFile+'...';await api('/api/files/local/'+encodeURIComponent(lastFile),'POST',{command:'select',print:true});poll();}setTimeout(()=>{st.style.display='none';},3000);}
-    refreshAll();setInterval(poll,1500);setInterval(pollAddons,5000);
-  </script>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <section class="panel">
+        <div class="panel-hd" onclick="this.parentElement.classList.toggle('collapsed')">
+          <span>State</span><span>&#9662;</span>
+        </div>
+        <div class="panel-bd">
+          <div class="kv"><span>Status</span><strong id="stText">Connecting...</strong></div>
+          <div class="kv"><span>File</span><strong id="jobFile">None</strong></div>
+          <div class="kv"><span>Elapsed</span><strong id="timeEl">00:00</strong></div>
+          <div class="kv"><span>Remaining</span><strong id="timeRem">--:--</strong></div>
+          <div class="prog"><div id="progBar" class="prog-fill"></div><span id="progPct" class="prog-txt">0.0%</span></div>
+          <div class="btn-row">
+            <button id="btnPause" class="btn-warn" onclick="jobCmd('pause','pause')" disabled>Pause</button>
+            <button id="btnResume" class="btn-pri" onclick="jobCmd('pause','resume')" disabled>Resume</button>
+            <button id="btnCancel" class="btn-danger" onclick="if(confirm('Cancel print?'))jobCmd('cancel')" disabled>Cancel</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-hd" onclick="this.parentElement.classList.toggle('collapsed')">
+          <span>Files</span>
+          <button class="btn-xs" onclick="event.stopPropagation();loadFiles()">Refresh</button>
+        </div>
+        <div class="panel-bd">
+          <input id="fileFilter" type="text" placeholder="Filter files..." oninput="renderFiles()">
+          <div id="fileList" class="file-list"><div class="muted">Loading files...</div></div>
+          <div id="dropZone" class="drop-zone" onclick="$('fileInput').click()">
+            Drop <code>.gcode</code> / <code>.nc</code> / <code>.cnc</code> or <b>Upload</b>
+            <input id="fileInput" type="file" accept=".gcode,.gco,.g,.nc,.cnc" class="hide" onchange="uploadFiles(this.files);this.value=''">
+          </div>
+          <label class="chk-lbl"><input id="chkAutoPrint" type="checkbox"> Print immediately after upload</label>
+          <div id="uploadStatus" class="status-txt hide"></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-hd" onclick="this.parentElement.classList.toggle('collapsed')">
+          <span>Snapmaker Add-ons</span><span>&#9662;</span>
+        </div>
+        <div class="panel-bd">
+          <div class="row"><span>Active Tool</span><strong id="activeTool">--</strong></div>
+          <div id="encRow" class="sub-box hide">
+            <div class="row"><span>Enclosure LED</span><button id="btnEncLed" class="btn-sm" onclick="toggleEncLed()">OFF</button></div>
+            <div class="row"><span>Enclosure Fan</span><button id="btnEncFan" class="btn-sm" onclick="toggleEncFan()">OFF</button></div>
+          </div>
+          <div id="purRow" class="row sub-box hide">
+            <span>Air Purifier</span><button id="btnPur" class="btn-sm" onclick="togglePurifier()">OFF</button>
+          </div>
+        </div>
+      </section>
+    </aside>
+    <main class="main">
+      <nav class="tabs">
+        <button id="tabBtnDash" class="tab active" onclick="switchTab('dash')">Dashboard</button>
+        <button id="tabBtnCtrl" class="tab" onclick="switchTab('ctrl')">Control</button>
+        <button id="tabBtnTerm" class="tab" onclick="switchTab('term')">Terminal</button>
+      </nav>
+
+      <div id="tab-dash" class="pane active">
+        <div class="card">
+          <h3>Job Telemetry</h3>
+          <div class="telem-grid">
+            <div class="telem-box"><div class="telem-lbl">Progress</div><div class="telem-val" id="dashPct">0.0%</div></div>
+            <div class="telem-box"><div class="telem-lbl">Z Height</div><div class="telem-val" id="dashZ">-- mm</div></div>
+            <div class="telem-box"><div class="telem-lbl">Elapsed</div><div class="telem-val" id="dashEl">00:00</div></div>
+            <div class="telem-box"><div class="telem-lbl">Remaining</div><div class="telem-val" id="dashRem">--:--</div></div>
+          </div>
+        </div>
+        <div class="card fdm-only">
+          <div class="row">
+            <h3>Temperatures</h3>
+            <div class="presets">
+              <button class="btn-xs" onclick="presetTemp(200,60)">PLA (200/60)</button>
+              <button class="btn-xs" onclick="presetTemp(240,80)">PETG (240/80)</button>
+              <button class="btn-xs" onclick="presetTemp(250,100)">ABS (250/100)</button>
+              <button class="btn-xs" onclick="presetTemp(0,0)">Cooldown</button>
+            </div>
+          </div>
+          <div class="gauge-grid">
+            <div class="gauge-card">
+              <strong>Nozzle 0</strong>
+              <div class="ring" id="ringT0"><div class="ring-txt"><span class="ring-act" id="t0Act">--</span><span class="ring-tgt" id="t0Tgt">/ 0 &deg;C</span></div></div>
+              <div class="gauge-ctrl"><input id="inT0" type="number" min="0" max="300" value="200"><button class="btn-pri btn-xs" onclick="setTool(0,+$('inT0').value)">Set</button><button class="btn-xs" onclick="setTool(0,0)">Off</button></div>
+            </div>
+            <div class="gauge-card hide" id="rowT1">
+              <strong>Nozzle 1</strong>
+              <div class="ring" id="ringT1"><div class="ring-txt"><span class="ring-act" id="t1Act">--</span><span class="ring-tgt" id="t1Tgt">/ 0 &deg;C</span></div></div>
+              <div class="gauge-ctrl"><input id="inT1" type="number" min="0" max="300" value="200"><button class="btn-pri btn-xs" onclick="setTool(1,+$('inT1').value)">Set</button><button class="btn-xs" onclick="setTool(1,0)">Off</button></div>
+            </div>
+            <div class="gauge-card">
+              <strong>Heated Bed</strong>
+              <div class="ring" id="ringBed"><div class="ring-txt"><span class="ring-act" id="bedAct">--</span><span class="ring-tgt" id="bedTgt">/ 0 &deg;C</span></div></div>
+              <div class="gauge-ctrl"><input id="inBed" type="number" min="0" max="110" value="60"><button class="btn-pri btn-xs" onclick="setBed(+$('inBed').value)">Set</button><button class="btn-xs" onclick="setBed(0)">Off</button></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Live Overrides</h3>
+          <div class="override-grid">
+            <div class="row">
+              <span>Speed (M220)</span>
+              <div><input id="inSpeed" type="number" min="10" max="300" value="100"> % <button class="btn-sm" onclick="gcode('M220 S'+$('inSpeed').value)">Set</button></div>
+            </div>
+            <div class="row fdm-only">
+              <span>Flow (M221)</span>
+              <div><input id="inFlow" type="number" min="10" max="200" value="100"> % <button class="btn-sm" onclick="gcode('M221 S'+$('inFlow').value)">Set</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="tab-ctrl" class="pane">
+        <div class="ctrl-grid">
+          <div class="card">
+            <h3>Motion &amp; Homing</h3>
+            <div class="jog">
+              <div></div><button class="motion" onclick="jog({y:1})">Y+</button><div></div><button class="motion" onclick="jog({z:1})">Z+</button>
+              <button class="motion" onclick="jog({x:-1})">X-</button><button class="motion" onclick="home(['x','y'])">Home XY</button><button class="motion" onclick="jog({x:1})">X+</button><button class="motion" onclick="home(['z'])">Home Z</button>
+              <div></div><button class="motion" onclick="jog({y:-1})">Y-</button><div></div><button class="motion" onclick="jog({z:-1})">Z-</button>
+            </div>
+            <div class="step-row">
+              <button class="btn-sm step-btn" data-v="0.1" onclick="setStep(0.1)">0.1 mm</button>
+              <button class="btn-sm step-btn" data-v="1" onclick="setStep(1)">1 mm</button>
+              <button class="btn-sm step-btn active" data-v="10" onclick="setStep(10)">10 mm</button>
+              <button class="btn-sm step-btn" data-v="50" onclick="setStep(50)">50 mm</button>
+            </div>
+            <button class="motion" onclick="home(['x','y','z'])">Home All (X/Y/Z)</button>
+          </div>
+
+          <div class="card fdm-only">
+            <h3>Extruder</h3>
+            <div class="row">
+              <span>Tool &amp; Length</span>
+              <div>
+                <select id="extTool" class="motion hide" onchange="selectTool(this.value)">
+                  <option value="tool0">T0</option>
+                  <option value="tool1">T1</option>
+                </select>
+                <input id="extLen" class="motion" type="number" min="1" max="100" value="10"> mm
+              </div>
+            </div>
+            <div class="btn-row">
+              <button class="motion btn-pri" onclick="extrude(+$('extLen').value)">Extrude</button>
+              <button class="motion" onclick="extrude(-+$('extLen').value)">Retract</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-term" class="pane">
+        <div class="quick-cmds">
+          <button class="btn-xs" onclick="gcode('M114')">M114 (Position)</button>
+          <button class="btn-xs" onclick="gcode('M105')">M105 (Temps)</button>
+          <button class="btn-xs" onclick="gcode('M503')">M503 (Settings)</button>
+          <button class="btn-xs" onclick="gcode('M18')">M18 (Motors Off)</button>
+        </div>
+        <div id="termLog" class="term-box">
+          <div class="term-line sys">Terminal ready. Use Up/Down arrows for command history.</div>
+        </div>
+        <div class="row">
+          <input id="gcodeIn" type="text" placeholder="Enter G-code (e.g. M114, G28)" class="grow mono" onkeydown="handleTermKey(event)">
+          <button class="btn-pri" onclick="sendGcode()">Send</button>
+          <button onclick="$('termLog').innerHTML=''">Clear</button>
+        </div>
+      </div>
+    </main>
+  </div>
 </body>
 </html>
