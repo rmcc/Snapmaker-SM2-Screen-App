@@ -2,10 +2,16 @@ apply plugin: 'com.android.application'
 
 android {
     defaultConfig {
-        applicationId "com.snapmaker.fabscreen.custom"
+        //applicationId "com.snapmaker.fabscreen.custom"
         versionName "V1.19.3"
         ndk {
             abiFilters 'armeabi-v7a'
+        }
+    }
+    buildTypes {
+        debug {
+            applicationIdSuffix ".debug"
+            versionNameSuffix "-debug"
         }
     }
     // apk name def

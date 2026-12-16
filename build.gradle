@@ -85,6 +85,12 @@ subprojects {
                             keyPassword keyPasswordValue ?: ''
                         }
                     }
+                    original {
+                        storeFile file('platform_aosp.jks')
+                        keyAlias 'platform'
+                        keyPassword 'android'
+                        storePassword 'android'
+                    }
                 }
 
                 // https://stackoverflow.com/questions/27977396/android-studio-duplicate-files-copied-in-apk-meta-inf-dependencies-when-compile
@@ -103,6 +109,14 @@ subprojects {
 
                 buildTypes {
                     release {
+                        minifyEnabled false
+                        proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+                        signingConfig signingConfigs.original
+                        defaultConfig {
+                            buildConfigField "String", "BUILD_RELEASE_DATE", "\"${getBuildReleaseDate()}(UTC)\""
+                        }
+                    }
+                    debug {
                         minifyEnabled false
                         proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
                         signingConfig signingConfigs.debug
