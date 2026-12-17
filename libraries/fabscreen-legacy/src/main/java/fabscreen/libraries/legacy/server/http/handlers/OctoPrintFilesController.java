@@ -22,11 +22,13 @@ import org.json.JSONObject;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.InputStreamReader;
+import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import fabscreen.libraries.legacy.BaseApplication;
 import fabscreen.libraries.legacy.data.Constants;
+import fabscreen.libraries.legacy.data.ISlaveComputer;
 import fabscreen.libraries.legacy.data.Model;
 import fabscreen.libraries.legacy.data.MachineController;
 import fabscreen.libraries.legacy.data.print.MachinePrintJobState;
@@ -37,6 +39,7 @@ import fabscreen.libraries.legacy.lib.parser.GcodeParser;
 import fabscreen.libraries.legacy.lib.parser.IGcodeParser;
 import fabscreen.libraries.legacy.route.RoutePath;
 import fabscreen.libraries.legacy.server.http.OctoPrintAuthManager;
+import io.reactivex.Observable;
 import io.reactivex.android.schedulers.AndroidSchedulers;
 import io.reactivex.disposables.CompositeDisposable;
 import io.reactivex.disposables.Disposable;
@@ -142,6 +145,25 @@ public class OctoPrintFilesController extends BaseRequestHandler {
             return;
         }
 
+        if (workType != MachineController.WorkType.FDM) {
+            final String targetName = target.getAbsolutePath();
+            String mode = body.optString("laserMode", "screen");
+            if (workType != MachineController.WorkType.LASER || "screen".equals(mode)) {
+                AndroidSchedulers.mainThread().scheduleDirect(() ->
+                    ARouter.getInstance().build(RoutePath.PREVIEW_ACTIVITY)
+                        .withString("file_path", targetName)
+                        .withBoolean("is_local", true)
+                        .withFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        .navigation(BaseApplication.getInstance().getViewSub().getContext()));
+                response.setStatus(StatusCode.SC_NO_CONTENT);
+                return;
+            }
+            if (!focusLaserAndSetOrigin((float) body.optDouble("thickness", 0), response)) return;
+            File wsFile = new File(getModel().getWorkspace().getWorkspaceDir(), target.getName());
+            if (!copyToWorkspace(target, wsFile)) { response.setStatus(StatusCode.SC_INTERNAL_SERVER_ERROR); return; }
+            target = wsFile;
+        }
+
         if (getModel().getRemoteController().getRemotePageFlag()) {
             getModel().getRemoteController().setCurrentSession(NULL_SESSION);
         }
@@ -172,11 +194,21 @@ public class OctoPrintFilesController extends BaseRequestHandler {
                         getModel().getWorkspace().setFileTotalLineCount(parser.getTotalLinesCount());
                         Disposable startSub = getModel().getRemoteController().start().subscribe(ret -> {
                             response.setStatus(ret == 0 ? StatusCode.SC_NO_CONTENT : StatusCode.SC_CONFLICT);
-                            AndroidSchedulers.mainThread().scheduleDirect(() ->
-                                ARouter.getInstance().build(RoutePath.PRINT_ACTIVITY)
-                                    .withFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    .navigation(BaseApplication.getInstance().getViewSub().getContext()),
-                                1000, TimeUnit.MILLISECONDS);
+                            if (ret != 0) {
+                                try {
+                                    response.setBody(new JsonBody(new JSONObject().put("code", ret)
+                                            .put("error", ret == 203 ? "Enclosure door is open"
+                                                    : (ret == 202 ? "Filament runout detected"
+                                                    : "Start failed (" + ret + ")"))));
+                                } catch (JSONException ignored) {}
+                            }
+                            if (ret == 0) {
+                                AndroidSchedulers.mainThread().scheduleDirect(() ->
+                                    ARouter.getInstance().build(RoutePath.PRINT_ACTIVITY)
+                                        .withFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        .navigation(BaseApplication.getInstance().getViewSub().getContext()),
+                                    1000, TimeUnit.MILLISECONDS);
+                            }
                             latch.countDown();
                         }, e -> {
                             response.setStatus(StatusCode.SC_INTERNAL_SERVER_ERROR);
@@ -187,6 +219,67 @@ public class OctoPrintFilesController extends BaseRequestHandler {
                 });
         mDisposable.add(sub);
         try { latch.await(15, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
+    }
+
+    private boolean focusLaserAndSetOrigin(float thickness, HttpResponse response) {
+        int head = getModel().getMachineController().getHeadType();
+        boolean isLaserHead = head == Constants.HEAD_LASER || head == Constants.HEAD_LASER_10W
+                || head == Constants.HEAD_LASER_20W || head == Constants.HEAD_LASER_40W
+                || head == Constants.HEAD_LASER_2W_IR;
+        if (!isLaserHead) {
+            response.setStatus(StatusCode.SC_CONFLICT);
+            return false;
+        }
+        /* This is a catch-22 I think. isHomed only returns a flag set by updateCoordinateSystem, not
+         * actual controller assurance of homing status
+        if (!getModel().getMachineController().isHomed()) {
+            try {
+                response.setBody(new JsonBody(new JSONObject().put("code", 409).put("error", "Machine is not homed")));
+            } catch (JSONException ignored) {}
+            response.setStatus(StatusCode.SC_CONFLICT);
+            return false;
+        }*/
+        float laserPlatformZ = getModel().getPreferences().getLaserPlatformZ();
+        boolean usesPlatformZ = (head == Constants.HEAD_LASER_10W || head == Constants.HEAD_LASER_2W_IR);
+        if (usesPlatformZ && laserPlatformZ <= 0f) {
+            try {
+                response.setBody(new JsonBody(new JSONObject().put("code", 409)
+                        .put("error", "Laser platform Z not calibrated; run touchscreen setup once")));
+            } catch (JSONException ignored) {}
+            response.setStatus(StatusCode.SC_CONFLICT);
+            return false;
+        }
+        getModel().getPreferences().setLaserMaterialThickness(thickness);
+        float z = (head == Constants.HEAD_LASER_10W)
+                ? (thickness + Constants.LASER_10W_CAMERA_FOCAL_LENGTH + laserPlatformZ)
+                : (head == Constants.HEAD_LASER_2W_IR)
+                ? (thickness + laserPlatformZ)
+                : (thickness + getModel().getMachineController().getLaserFocus());
+        CountDownLatch latch = new CountDownLatch(1);
+        boolean[] ok = {false};
+        Disposable sub = (head != Constants.HEAD_LASER
+                ? getModel().getPrintController().getHeaderSecurityStatus().map(s -> s.status == 0)
+                : Observable.just(true))
+                .flatMap(sec -> sec ? getModel().getMachineController().updateCoordinateSystem(0) : Observable.error(new RuntimeException()))
+                .flatMap(r -> getModel().getSlaveComputer().sendGcode(String.format(Locale.US, "G0 Z%.2f F1800", z)))
+                .flatMap(r -> getModel().getMachineController().updateCoordinateSystem(1))
+                .flatMap(r -> getModel().getSlaveComputer().sendGcode("G0 X0 Y0 F3000"))
+                .flatMap(r -> getModel().getSlaveComputer().setPosition(0, 0, 0, ISlaveComputer.FLAG_Z))
+                .flatMap(r -> getModel().getMachineController().updateCoordinateSystem())
+                .subscribe(r -> { ok[0] = true; latch.countDown(); }, e -> latch.countDown());
+        mDisposable.add(sub);
+        try { latch.await(15, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
+        if (!ok[0]) response.setStatus(StatusCode.SC_CONFLICT);
+        return ok[0];
+    }
+
+    private boolean copyToWorkspace(File src, File dst) {
+        try (java.io.FileInputStream in = new java.io.FileInputStream(src);
+             java.io.FileOutputStream out = new java.io.FileOutputStream(dst)) {
+            byte[] b = new byte[16384];
+            for (int n; (n = in.read(b)) != -1; ) out.write(b, 0, n);
+            return true;
+        } catch (Exception e) { return false; }
     }
 
     @DeleteMapping("/api/files/local/{filename}")

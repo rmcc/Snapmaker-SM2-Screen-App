@@ -128,6 +128,40 @@
           </div>
         </div>
 
+        <div class="card laser-only">
+          <h3>Laser Status</h3>
+          <div class="telem-grid">
+            <div class="telem-box"><div class="telem-lbl">Laser Power</div><div class="telem-val" id="laserPwrVal">0 %</div></div>
+            <div class="telem-box"><div class="telem-lbl">Work Speed</div><div class="telem-val" id="laserSpdVal">0 mm/m</div></div>
+            <div class="telem-box"><div class="telem-lbl">Module Status</div><div class="telem-val" id="laserErrVal">OK</div></div>
+          </div>
+        </div>
+
+        <div class="card not-fdm">
+          <h3>Coordinates (mm)</h3>
+          <div class="telem-grid">
+            <div class="telem-box">
+              <div class="telem-lbl">Machine X</div>
+              <div class="telem-val" id="posAbsX">--</div>
+              <div class="ring-tgt" id="posJobX"></div>
+            </div>
+            <div class="telem-box">
+              <div class="telem-lbl">Machine Y</div>
+              <div class="telem-val" id="posAbsY">--</div>
+              <div class="ring-tgt" id="posJobY"></div>
+            </div>
+            <div class="telem-box">
+              <div class="telem-lbl">Machine Z</div>
+              <div class="telem-val" id="posAbsZ">--</div>
+              <div class="ring-tgt" id="posJobZ"></div>
+            </div>
+            <div class="telem-box hide" id="boxPosB">
+              <div class="telem-lbl">Rotary B</div>
+              <div class="telem-val" id="posAbsB">--</div>
+            </div>
+          </div>
+        </div>
+
         <div class="card">
           <h3>Live Overrides</h3>
           <div class="override-grid">
@@ -138,6 +172,10 @@
             <div class="row fdm-only">
               <span>Flow (M221)</span>
               <div><input id="inFlow" type="number" min="10" max="200" value="100"> % <button class="btn-sm" onclick="gcode('M221 S'+$('inFlow').value)">Set</button></div>
+            </div>
+            <div class="row laser-only">
+              <span>Laser Power</span>
+              <div><input id="inLaserPwr" type="number" min="0" max="100" value="100"> % <button class="btn-sm" onclick="setLaserPower(+$('inLaserPwr').value)">Set</button></div>
             </div>
           </div>
         </div>
@@ -175,6 +213,25 @@
             <div class="btn-row">
               <button class="motion btn-pri" onclick="extrude(+$('extLen').value)">Extrude</button>
               <button class="motion" onclick="extrude(-+$('extLen').value)">Retract</button>
+            </div>
+          </div>
+
+          <div class="card laser-only">
+            <h3>Work Origin &amp; Framing</h3>
+            <div class="row">
+              <span>Crosshair / Weak Beam</span>
+              <div class="btn-row">
+                <button id="btnCrosshair" class="motion btn-sm hide" onclick="toggleCrosshair()">Crosshair: OFF</button>
+                <button id="btnWeakBeam" class="motion btn-sm" onclick="toggleWeakBeam()">Weak Dot: OFF</button>
+              </div>
+            </div>
+            <div class="btn-row">
+              <button class="motion btn-pri" onclick="setOrigin('xy')">Set Origin X/Y</button>
+              <button class="motion btn-pri" onclick="setOrigin('z')">Set Focus Z</button>
+            </div>
+            <div class="btn-row">
+              <button class="motion" onclick="setOrigin('xyz')">Set Work Origin (X/Y/Z)</button>
+              <button class="motion" onclick="setOrigin('goto')">Go to Work Origin (X/Y/Z)</button>
             </div>
           </div>
         </div>

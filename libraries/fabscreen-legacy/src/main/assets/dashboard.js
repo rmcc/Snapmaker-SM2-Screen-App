@@ -2,7 +2,7 @@ const $ = id => document.getElementById(id);
 const motionEls = document.querySelectorAll('.motion');
 const workType = Number(window.SM_WORKTYPE || 0);
 
-let currentStep = 10, encLed = 0, encFan = 0, purOn = false;
+let currentStep = 10, encLed = 0, encFan = 0, purOn = false, crosshairOn = false, weakBeamOn = false, safeLaserPower = null, isHighPowerLaser = false;
 let manualAuthOpen = false, wasUnauth = false;
 let polling = false, addonPolling = false;
 let cachedFiles = [], cmdHistory = [], cmdIdx = -1;
@@ -10,6 +10,7 @@ const lastCache = {};
 
 $('activeTool').textContent = ['Unknown', '3D Printing (FDM)', 'Laser', 'CNC'][workType] || 'Unknown';
 if (workType !== 1) document.body.classList.add('not-fdm');
+if (workType === 2) document.body.classList.add('is-laser');
 
 function setTxt(id, val) {
   if (lastCache[id] !== val) {
@@ -131,7 +132,11 @@ async function api(url, method = 'GET', body = null) {
     setTxt('stText', 'Unauthorized');
     throw new Error('Unauthorized');
   }
-  if (!r.ok) throw new Error('HTTP ' + r.status);
+  if (!r.ok) {
+    let errMsg = 'HTTP ' + r.status;
+    try { const d = await r.json(); if (d && d.error) errMsg = d.error; } catch (e) {}
+    throw new Error(errMsg);
+  }
   if (!manualAuthOpen) $('authBar').style.display = 'none';
   if (wasUnauth) { wasUnauth = false; loadFiles(); pollAddons(); }
   return r.status === 204 || !(r.headers.get('content-type') || '').includes('json') ? null : r.json();
@@ -157,8 +162,12 @@ async function sendGcode() {
 }
 
 async function jobCmd(command, action) {
-  await api('/api/job', 'POST', action ? { command, action } : { command });
-  poll();
+  try {
+    await api('/api/job', 'POST', action ? { command, action } : { command });
+    poll();
+  } catch (e) {
+    alert(e.message);
+  }
 }
 
 async function setTool(idx, t) {
@@ -195,7 +204,68 @@ const toggleEncLed = () => postAddon({ enclosureLed: encLed > 0 ? 0 : 100 });
 const toggleEncFan = () => postAddon({ enclosureFan: encFan > 0 ? 0 : 100 });
 const togglePurifier = () => postAddon({ airPurifierOn: !purOn });
 
+async function setLaserPower(power) {
+  const p = Math.max(0, Math.min(100, power));
+  await api('/api/snapmaker/addons', 'POST', { laserPower: p });
+  pollAddons();
+}
+
+async function toggleCrosshair() {
+  crosshairOn = !crosshairOn;
+  $('btnCrosshair').textContent = 'Crosshair: ' + (crosshairOn ? 'ON' : 'OFF');
+  $('btnCrosshair').className = crosshairOn ? 'motion btn-pri btn-sm' : 'motion btn-sm';
+  await api('/api/snapmaker/addons', 'POST', { laserCrosshair: crosshairOn });
+}
+
+async function toggleWeakBeam() {
+  weakBeamOn = !weakBeamOn;
+  const p = Number(safeLaserPower || 0.5);
+  $('btnWeakBeam').textContent = p + '% Dot: ' + (weakBeamOn ? 'ON' : 'OFF');
+  $('btnWeakBeam').className = weakBeamOn ? 'motion btn-pri btn-sm' : 'motion btn-sm';
+  const onCmd = isHighPowerLaser ? ('M3 P' + p) : ('M3 P' + p + ' S' + +(p * 2.55).toFixed(2));
+  await gcode(weakBeamOn ? onCmd : 'M5');
+}
+
+async function setOrigin(op) {
+  try {
+    await postAddon({ origin: op });
+  } catch (e) {
+    if (e.message === 'Machine is not homed') {
+      if (confirm('Machine is not homed. Home now?')) {
+        try {
+          await home(['x', 'y', 'z']);
+          await postAddon({ origin: op });
+        } catch (err) { alert(err.message); }
+      }
+    } else {
+      alert(e.message);
+    }
+  }
+}
+
 async function printFile(n) {
+  if (workType === 2) {
+    const choice = prompt('Start ' + n + ':\n1 = Auto-measure thickness\n2 = Manual thickness\n3 = Configure on touchscreen', '3');
+    if (!choice) return;
+    try {
+      if (choice === '1') {
+        const a = await api('/api/snapmaker/addons');
+        const m = await api('/api/request_Laser_Material_Thickness?x=' + a.measureX + '&y=' + a.measureY + '&feedRate=3000');
+        if (!m || !m.status) { alert('Thickness measurement failed'); return; }
+        await api('/api/files/local/' + encodeURIComponent(n), 'POST', { command: 'select', print: true, laserMode: 'manual', thickness: m.thickness });
+      } else if (choice === '2') {
+        const t = prompt('Material thickness (mm):', '3.0');
+        if (t === null) return;
+        await api('/api/files/local/' + encodeURIComponent(n), 'POST', { command: 'select', print: true, laserMode: 'manual', thickness: parseFloat(t) || 0 });
+      } else {
+        await api('/api/files/local/' + encodeURIComponent(n), 'POST', { command: 'select', print: true, laserMode: 'screen' });
+      }
+    } catch (e) {
+      alert(e.message);
+    }
+    poll();
+    return;
+  }
   if (confirm('Start printing ' + n + '?')) {
     await api('/api/files/local/' + encodeURIComponent(n), 'POST', { command: 'select', print: true });
     poll();
@@ -274,6 +344,33 @@ async function pollAddons() {
       $('btnPur').textContent = purOn ? 'ON' : 'OFF';
       $('btnPur').className = purOn ? 'btn-pri btn-sm' : 'btn-sm';
     }
+    if (a.isLaser) {
+      $('btnCrosshair').classList.toggle('hide', !a.hasCrosshair);
+      isHighPowerLaser = !!a.isHighPowerLaser;
+      if (a.safeLaserPower != null && a.safeLaserPower !== safeLaserPower) {
+        safeLaserPower = a.safeLaserPower;
+        $('btnWeakBeam').textContent = safeLaserPower + '% Dot: ' + (weakBeamOn ? 'ON' : 'OFF');
+      }
+      setTxt('laserPwrVal', Number(a.laserPower || 0).toFixed(1) + ' %');
+      setTxt('laserSpdVal', Math.round(a.feedRate || 0) + ' mm/m');
+      const err = a.laserErrorState || 0;
+      setTxt('laserErrVal', err === 0 ? 'OK' : 'ERR (' + err + ')');
+    }
+    if (workType !== 1 && a.x != null) {
+      const fmtCoord = (axis, off) => {
+        const work = Number(a[axis.toLowerCase()]);
+        const o = Number(off || 0);
+        setTxt('posAbs' + axis, (work - o).toFixed(2));
+        setTxt('posJob' + axis, Math.abs(o) > 0.001 ? 'Job: ' + work.toFixed(2) : '');
+      };
+      fmtCoord('X', a.offsetX);
+      fmtCoord('Y', a.offsetY);
+      fmtCoord('Z', a.offsetZ);
+
+      const hasB = a.b != null;
+      $('boxPosB').classList.toggle('hide', !hasB);
+      if (hasB) setTxt('posAbsB', Number(a.b).toFixed(2) + '°');
+    }
   } catch (e) {} finally {
     addonPolling = false;
   }
@@ -321,6 +418,7 @@ async function poll() {
     setTxt('dashEl', elStr);
     setTxt('timeRem', remStr);
     setTxt('dashRem', remStr);
+    if (workType !== 1) pollAddons();
   } catch (e) {
     if (e.message !== 'Unauthorized') {
       const b = $('stateBadge');
@@ -362,6 +460,11 @@ async function uploadFiles(files) {
   }
   await loadFiles();
   if (autoPrint && lastFile) {
+    if (workType === 2) {
+      st.classList.add('hide');
+      await printFile(lastFile);
+      return;
+    }
     st.textContent = 'Starting ' + lastFile + '...';
     await api('/api/files/local/' + encodeURIComponent(lastFile), 'POST', { command: 'select', print: true });
     poll();

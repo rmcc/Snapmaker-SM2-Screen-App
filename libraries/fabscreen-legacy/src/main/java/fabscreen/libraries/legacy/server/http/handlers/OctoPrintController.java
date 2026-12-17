@@ -348,7 +348,14 @@ public class OctoPrintController extends BaseRequestHandler {
                     gcode.append(" ").append(axes.optString(i, "").toUpperCase());
                 }
             }
+            boolean isNotFdm = getModel().getMachineController().getWorkType() != MachineController.WorkType.FDM;
+            if (isNotFdm) {
+                getModel().getMachineController().updateCoordinateSystem(0).blockingFirst();
+            }
             sendSingleGcodeSync(gcode.toString());
+            if (isNotFdm) {
+                getModel().getMachineController().updateCoordinateSystem(1).blockingFirst();
+            }
             response.setStatus(StatusCode.SC_NO_CONTENT);
         } else if ("jog".equals(cmd)) {
             int speed = body.optInt("speed", 1500);
@@ -409,6 +416,14 @@ public class OctoPrintController extends BaseRequestHandler {
         CountDownLatch latch = new CountDownLatch(1);
         Disposable sub = action.subscribe(retCode -> {
             response.setStatus(retCode == 0 ? StatusCode.SC_NO_CONTENT : StatusCode.SC_CONFLICT);
+            if (retCode != 0) {
+                try {
+                    response.setBody(new JsonBody(new JSONObject().put("code", retCode)
+                            .put("error", retCode == 203 ? "Enclosure door is open"
+                                    : (retCode == 202 ? "Filament runout detected"
+                                    : "Action failed (" + retCode + ")"))));
+                } catch (JSONException ignored) {}
+            }
             latch.countDown();
         }, e -> {
             LogHelper.log(e);
@@ -443,6 +458,11 @@ public class OctoPrintController extends BaseRequestHandler {
                 });
         mDisposable.add(sub);
         try { latch.await(5, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
+        String upper = line.toUpperCase();
+        if (upper.startsWith("G28") || upper.startsWith("G53") || upper.startsWith("G54") || upper.startsWith("G92")) {
+            Disposable csSub = getModel().getMachineController().updateCoordinateSystem().subscribe(cs -> {}, LogHelper::log);
+            mDisposable.add(csSub);
+        }
     }
 
     private void startWorkspaceFile(File file, HttpResponse response) {
@@ -453,6 +473,16 @@ public class OctoPrintController extends BaseRequestHandler {
         MachineController.WorkType workType = getModel().getMachineController().getWorkType();
         if (!OctoPrintFilesController.isFileCompatibleWithWorkType(file.getName(), workType)) {
             response.setStatus(StatusCode.SC_CONFLICT);
+            return;
+        }
+        if (workType != MachineController.WorkType.FDM) {
+            AndroidSchedulers.mainThread().scheduleDirect(() ->
+                ARouter.getInstance().build(RoutePath.PREVIEW_ACTIVITY)
+                    .withString("file_path", file.getAbsolutePath())
+                    .withBoolean("is_local", true)
+                    .withFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .navigation(BaseApplication.getInstance().getViewSub().getContext()));
+            response.setStatus(StatusCode.SC_NO_CONTENT);
             return;
         }
         int fileType = workType == MachineController.WorkType.LASER ? Constants.FILE_TYPE_LASER
@@ -480,11 +510,21 @@ public class OctoPrintController extends BaseRequestHandler {
                         getModel().getWorkspace().setFileTotalLineCount(parser.getTotalLinesCount());
                         Disposable startSub = getModel().getRemoteController().start().subscribe(ret -> {
                             response.setStatus(ret == 0 ? StatusCode.SC_NO_CONTENT : StatusCode.SC_CONFLICT);
-                            AndroidSchedulers.mainThread().scheduleDirect(() ->
-                                ARouter.getInstance().build(RoutePath.PRINT_ACTIVITY)
-                                    .withFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    .navigation(BaseApplication.getInstance().getViewSub().getContext()),
-                                1000, TimeUnit.MILLISECONDS);
+                            if (ret != 0) {
+                                try {
+                                    response.setBody(new JsonBody(new JSONObject().put("code", ret)
+                                            .put("error", ret == 203 ? "Enclosure door is open"
+                                                    : (ret == 202 ? "Filament runout detected"
+                                                    : "Start failed (" + ret + ")"))));
+                                } catch (JSONException ignored) {}
+                            }
+                            if (ret == 0) {
+                                AndroidSchedulers.mainThread().scheduleDirect(() ->
+                                    ARouter.getInstance().build(RoutePath.PRINT_ACTIVITY)
+                                        .withFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        .navigation(BaseApplication.getInstance().getViewSub().getContext()),
+                                    1000, TimeUnit.MILLISECONDS);
+                            }
                             latch.countDown();
                         }, e -> {
                             response.setStatus(StatusCode.SC_INTERNAL_SERVER_ERROR);

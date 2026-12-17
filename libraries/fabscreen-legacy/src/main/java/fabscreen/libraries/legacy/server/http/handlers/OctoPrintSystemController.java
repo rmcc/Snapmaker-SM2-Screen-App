@@ -17,6 +17,9 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 
 import fabscreen.libraries.legacy.data.Constants;
+import fabscreen.libraries.legacy.data.ISlaveComputer;
+import fabscreen.libraries.legacy.data.print.MachinePrintJobState;
+import fabscreen.libraries.legacy.data.serial.fabpacket.FabPacketContent;
 import fabscreen.libraries.legacy.lib.LogHelper;
 import fabscreen.libraries.legacy.server.http.OctoPrintAuthManager;
 
@@ -296,6 +299,20 @@ public class OctoPrintSystemController extends BaseRequestHandler {
                 }
             }
 
+            FabPacketContent.MachineStatus status = getModel().getMachineController().getMachineStatus();
+            int headType = getModel().getMachineController().getHeadType();
+            boolean isLaser = headType == Constants.HEAD_LASER
+                    || headType == Constants.HEAD_LASER_10W
+                    || headType == Constants.HEAD_LASER_20W
+                    || headType == Constants.HEAD_LASER_40W
+                    || headType == Constants.HEAD_LASER_2W_IR;
+
+            boolean hasCrosshair = headType == Constants.HEAD_LASER_20W
+                    || headType == Constants.HEAD_LASER_40W
+                    || headType == Constants.HEAD_LASER_2W_IR;
+            boolean isHighPowerLaser = headType == Constants.HEAD_LASER_20W
+                    || headType == Constants.HEAD_LASER_40W;
+
             JSONObject res = new JSONObject();
             res.put("enclosureReady", encReady);
             res.put("enclosureLed", getModel().getMachineController().getEnclosureLed());
@@ -304,6 +321,29 @@ public class OctoPrintSystemController extends BaseRequestHandler {
             res.put("airPurifierReady", purReady);
             res.put("airPurifierOn", getModel().getMachineController().isAirPurifierFanOn());
             res.put("airPurifierSpeed", getModel().getMachineController().getAirPurifierFanSpeed());
+            res.put("isLaser", isLaser);
+            res.put("hasCrosshair", hasCrosshair);
+            res.put("isHighPowerLaser", isHighPowerLaser);
+            res.put("safeLaserPower", isLaser ? getModel().getMachineController().getLaserOutputPower() : 0.5f);
+            res.put("lastThickness", getModel().getPreferences().getLaserMaterialThickness());
+            res.put("measureX", getModel().getMachineController().getSizeX() * 0.5f - Constants.LASER_CAMERA_OFFSET_X + Constants.LASER_MEASURE_OFFSET_X);
+            res.put("measureY", getModel().getMachineController().getSizeY() * 0.5f - Constants.LASER_CAMERA_OFFSET_Y);
+            res.put("laserPower", status.laserPower);
+            res.put("laserErrorState", getModel().getMachineController().getLaser10WErrorState());
+            res.put("feedRate", status.feedRate);
+
+            res.put("x", status.x);
+            res.put("y", status.y);
+            res.put("z", status.z);
+
+            if (getModel().getMachineController().isRotaryModuleAvailable()) {
+                res.put("b", status.b);
+            }
+
+            res.put("homed", getModel().getMachineController().isHomed());
+            res.put("offsetX", getModel().getMachineController().getCoordinateOffsetX());
+            res.put("offsetY", getModel().getMachineController().getCoordinateOffsetY());
+            res.put("offsetZ", getModel().getMachineController().getCoordinateOffsetZ());
             response.setStatus(StatusCode.SC_OK);
             response.setBody(new JsonBody(res));
         } catch (JSONException e) {
@@ -338,6 +378,62 @@ public class OctoPrintSystemController extends BaseRequestHandler {
                     .setAirPurifierFanSpeedLevel(body.optInt("airPurifierSpeed", 1))
                     .flatMap(ret -> getModel().getMachineController().updateAirPurifierFan())
                     .subscribe(fan -> {}, LogHelper::log);
+        }
+        if (body.has("laserPower")) {
+            float power = (float) body.optDouble("laserPower", 100);
+            boolean isPrinting = MachinePrintJobState.isStatePrinting(
+                    getModel().getPrintController().getPrintJobState().getValue());
+            if (isPrinting) {
+                getModel().getRemoteController().overrideLaserPower(power);
+            } else {
+                getModel().getSlaveComputer().sendGcode("M3 P" + power)
+                        .subscribe(res -> {}, LogHelper::log);
+            }
+        }
+        if (body.has("laserCrosshair")) {
+            boolean active = body.optBoolean("laserCrosshair", false);
+            getModel().getSlaveComputer().sendGcode(active ? "M2002 T3 P1" : "M2002 T3 P0")
+                    .subscribe(res -> {}, LogHelper::log);
+        }
+        if (body.has("origin")) {
+            String op = body.optString("origin", "");
+            FabPacketContent.CoordinateSystem cs = getModel().getMachineController().updateCoordinateSystem().blockingFirst();
+            if (!cs.homed) {
+                try {
+                    response.setStatus(StatusCode.SC_CONFLICT);
+                    response.setBody(new JsonBody(new JSONObject().put("error", "Machine is not homed")));
+                } catch (JSONException e) {
+                    LogHelper.log(e);
+                }
+                return;
+            }
+            if (getModel().getMachineController().getCoordinateID() != 1
+                    || !getModel().getMachineController().isCoordinateAligned()) {
+                getModel().getMachineController().updateCoordinateSystem(1).blockingFirst();
+            }
+            if ("goto".equals(op)) {
+                float currentZ = (float) getModel().getMachineController().getMachineStatus().z;
+                if (currentZ > 0) {
+                    getModel().getSlaveComputer().sendGcode("G0 X0 Y0 F3000")
+                            .flatMap(res -> getModel().getSlaveComputer().sendGcode("G0 Z0 F1800"))
+                            .blockingFirst();
+                } else {
+                    getModel().getSlaveComputer().sendGcode("G0 Z0 F1800")
+                            .flatMap(res -> getModel().getSlaveComputer().sendGcode("G0 X0 Y0 F3000"))
+                            .blockingFirst();
+                }
+            } else {
+                int flag = "xy".equals(op) ? ISlaveComputer.FLAG_XY
+                        : "z".equals(op) ? ISlaveComputer.FLAG_Z
+                        : "xyz".equals(op) ? ISlaveComputer.FLAG_XYZ : 0;
+                if (flag == 0) {
+                    response.setStatus(StatusCode.SC_BAD_REQUEST);
+                    return;
+                }
+                getModel().getSlaveComputer().setPosition(0, 0, 0, flag)
+                        .flatMap(r -> getModel().getMachineController().updateCoordinateSystem())
+                        .blockingFirst();
+            }
         }
         response.setStatus(StatusCode.SC_NO_CONTENT);
     }
