@@ -275,6 +275,7 @@ async function printFile(n) {
 async function delFile(n) {
   if (confirm('Delete ' + n + '?')) {
     await api('/api/files/local/' + encodeURIComponent(n), 'DELETE');
+    delete thumbCache[n];
     loadFiles();
   }
 }
@@ -286,6 +287,35 @@ function mkBtn(cls, txt, fn) {
   b.onclick = fn;
   return b;
 }
+
+const thumbCache = {};
+let lastJobThumb = null;
+function getThumbUrl(name) {
+  if (!(name in thumbCache)) {
+    thumbCache[name] = fetch('/api/files/local/' + encodeURIComponent(name) + '/thumbnail', {
+      headers: { 'X-Api-Key': getApiKey() }
+    }).then(r => r.ok ? r.blob().then(b => URL.createObjectURL(b)) : null).catch(() => null);
+  }
+  return thumbCache[name];
+}
+let hoveredFile = null;
+async function showThumb(e, name) {
+  hoveredFile = name;
+  const tip = $('thumbTip'), img = $('thumbImg');
+  const rect = e.currentTarget.getBoundingClientRect();
+  const url = await getThumbUrl(name);
+  if (hoveredFile !== name || !url) { if (hoveredFile === name) tip.style.display = 'none'; return; }
+  img.src = url;
+  if (window.innerWidth <= 820) {
+    tip.style.left = Math.max(8, Math.min(window.innerWidth - 200, rect.left)) + 'px';
+    tip.style.top = Math.min(window.innerHeight - 200, rect.bottom + 4) + 'px';
+  } else {
+    tip.style.left = Math.min(window.innerWidth - 200, rect.right + 8) + 'px';
+    tip.style.top = Math.max(8, Math.min(window.innerHeight - 200, rect.top)) + 'px';
+  }
+  tip.style.display = 'block';
+}
+function hideThumb() { hoveredFile = null; $('thumbTip').style.display = 'none'; }
 
 function renderFiles() {
   const q = $('fileFilter').value.toLowerCase();
@@ -299,8 +329,11 @@ function renderFiles() {
   for (const f of filtered) {
     const row = document.createElement('div');
     row.className = 'file-row';
+    row.onmouseenter = e => { if (window.innerWidth > 820) showThumb(e, f.name); };
+    row.onmouseleave = hideThumb;
     const info = document.createElement('div');
     info.className = 'file-info';
+    info.onclick = e => { e.stopPropagation(); hoveredFile === f.name ? hideThumb() : showThumb({ currentTarget: row }, f.name); };
     const nm = document.createElement('span');
     nm.className = 'file-name';
     nm.title = f.name;
@@ -404,7 +437,21 @@ async function poll() {
     }
 
     const active = f.printing || f.paused;
-    setTxt('jobFile', active && j.job.file.name ? j.job.file.name : 'None');
+    const jName = active && j.job.file.name ? j.job.file.name : null;
+    setTxt('jobFile', jName || 'None');
+    if (lastJobThumb !== jName) {
+      lastJobThumb = jName;
+      const jt = $('jobThumb');
+      if (!jName) {
+        jt.classList.add('hide');
+        jt.removeAttribute('src');
+      } else {
+        getThumbUrl(jName).then(url => {
+          if (lastJobThumb === jName && url) { jt.src = url; jt.classList.remove('hide'); }
+          else { jt.classList.add('hide'); }
+        });
+      }
+    }
     const pct = active && j.progress.completion != null ? j.progress.completion : 0;
     const pctStr = pct.toFixed(1) + '%';
     if (lastCache.progPct !== pctStr) {
@@ -451,6 +498,7 @@ async function uploadFiles(files) {
     fd.append('file', file, file.name);
     try {
       await api('/api/files/local', 'POST', fd);
+      delete thumbCache[file.name];
       lastFile = file.name;
       st.textContent = 'Uploaded ' + file.name;
     } catch (e) {
@@ -475,6 +523,7 @@ async function uploadFiles(files) {
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) { connectWs(); poll(); pollAddons(); }
 });
+document.addEventListener('click', hideThumb);
 
 let ws = null, wsTimer = null;
 

@@ -2,6 +2,7 @@ package fabscreen.libraries.legacy.server.http.handlers;
 
 import static fabscreen.libraries.legacy.data.remote.SessionManager.NULL_SESSION;
 
+import android.util.Base64;
 import android.content.Intent;
 import com.alibaba.android.arouter.launcher.ARouter;
 import com.yanzhenjie.andserver.annotation.DeleteMapping;
@@ -10,6 +11,7 @@ import com.yanzhenjie.andserver.annotation.PathVariable;
 import com.yanzhenjie.andserver.annotation.PostMapping;
 import com.yanzhenjie.andserver.annotation.RestController;
 import com.yanzhenjie.andserver.framework.body.FileBody;
+import com.yanzhenjie.andserver.framework.body.StreamBody;
 import com.yanzhenjie.andserver.framework.body.JsonBody;
 import com.yanzhenjie.andserver.http.HttpRequest;
 import com.yanzhenjie.andserver.http.HttpResponse;
@@ -19,6 +21,8 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.ByteArrayInputStream;
+import java.io.FileReader;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.InputStreamReader;
@@ -51,10 +55,10 @@ public class OctoPrintFilesController extends BaseRequestHandler {
     @GetMapping("/api/files")
     void listAllFiles(HttpRequest request, HttpResponse response) {
         if (!OctoPrintAuthManager.ensureAuthorized(request, response)) return;
-        respondWithFileList(getModel(), response);
+        respondWithFileList(getModel(), OctoPrintAuthManager.extractApiKey(request), response);
     }
 
-    static void respondWithFileList(Model model, HttpResponse response) {
+    static void respondWithFileList(Model model, String apiKey, HttpResponse response) {
         try {
             File dir = model.getFilesDir();
             File[] files = dir != null ? dir.listFiles() : null;
@@ -64,7 +68,7 @@ public class OctoPrintFilesController extends BaseRequestHandler {
             if (files != null) {
                 for (File f : files) {
                     if (f.isFile() && isSupportedFile(f.getName())) {
-                        fileArray.put(buildFileJson(f));
+                        fileArray.put(buildFileJson(f, apiKey));
                         totalBytes += f.length();
                     }
                 }
@@ -96,10 +100,76 @@ public class OctoPrintFilesController extends BaseRequestHandler {
         }
         try {
             response.setStatus(StatusCode.SC_OK);
-            response.setBody(new JsonBody(buildFileJson(target)));
+            response.setBody(new JsonBody(buildFileJson(target, OctoPrintAuthManager.extractApiKey(request))));
         } catch (JSONException e) {
             LogHelper.log(e);
         }
+    }
+
+    @GetMapping("/api/files/local/{filename}/thumbnail")
+    void getFileThumbnail(@PathVariable("filename") String filename, HttpRequest request, HttpResponse response) {
+        if (!OctoPrintAuthManager.ensureAuthorized(request, response)) return;
+        File target = new File(getModel().getFilesDir(), filename);
+        if (!target.exists() || !target.isFile()) {
+            response.setStatus(StatusCode.SC_NOT_FOUND);
+            return;
+        }
+        String bestB64 = null;
+        String bestMime = "image/png";
+        StringBuilder block = null;
+        String blockMime = "image/png";
+        try (BufferedReader br = new BufferedReader(new FileReader(target), 16384)) {
+            String line;
+            int linesRead = 0;
+            while ((line = br.readLine()) != null && linesRead++ < 2500) {
+                int len = line.length();
+                int s = 0;
+                while (s < len && line.charAt(s) <= ' ') s++;
+                if (s == len) continue;
+                if (line.charAt(s) != ';') {
+                    break;
+                }
+                if (line.startsWith(";Header End", s)) break;
+                if (block != null) {
+                    if (line.startsWith("; thumbnail end", s) || line.startsWith("; thumbnail_JPG end", s)) {
+                        if (bestB64 == null || block.length() > bestB64.length()) {
+                            bestB64 = block.toString();
+                            bestMime = blockMime;
+                        }
+                        block = null;
+                    } else {
+                        int bStart = s + 1;
+                        while (bStart < len && line.charAt(bStart) <= ' ') bStart++;
+                        int bEnd = len;
+                        while (bEnd > bStart && line.charAt(bEnd - 1) <= ' ') bEnd--;
+                        block.append(line, bStart, bEnd);
+                    }
+                    continue;
+                }
+                if (line.startsWith(";thumbnail:", s)) {
+                    int comma = line.indexOf(',', s + 11);
+                    if (comma > 0) {
+                        bestB64 = line.substring(comma + 1).trim();
+                        bestMime = line.indexOf("image/jpeg", s + 11) > 0 ? "image/jpeg" : "image/png";
+                        break;
+                    }
+                } else if (line.startsWith("; thumbnail begin", s) || line.startsWith("; thumbnail_JPG begin", s)) {
+                    block = new StringBuilder(32768);
+                    blockMime = line.startsWith("; thumbnail_JPG", s) ? "image/jpeg" : "image/png";
+                }
+            }
+            if (bestB64 != null && !bestB64.isEmpty()) {
+                byte[] imgBytes = Base64.decode(bestB64, Base64.DEFAULT);
+                response.setStatus(StatusCode.SC_OK);
+                response.setHeader("Content-Type", bestMime);
+                response.setHeader("Cache-Control", "public, max-age=86400");
+                response.setBody(new StreamBody(new ByteArrayInputStream(imgBytes), imgBytes.length));
+                return;
+            }
+        } catch (Exception e) {
+            LogHelper.log(e);
+        }
+        response.setStatus(StatusCode.SC_NOT_FOUND);
     }
 
     @PostMapping("/api/files/local/{filename}")
@@ -293,7 +363,8 @@ public class OctoPrintFilesController extends BaseRequestHandler {
         response.setStatus(target.delete() ? StatusCode.SC_NO_CONTENT : StatusCode.SC_CONFLICT);
     }
 
-    private static JSONObject buildFileJson(File f) throws JSONException {
+    private static JSONObject buildFileJson(File f, String apiKey) throws JSONException {
+        String thumbUrl = "/api/files/local/" + f.getName() + "/thumbnail" + (apiKey != null && !apiKey.isEmpty() ? "?apikey=" + apiKey : "");
         JSONObject obj = new JSONObject();
         obj.put("name", f.getName());
         obj.put("display", f.getName());
@@ -303,9 +374,11 @@ public class OctoPrintFilesController extends BaseRequestHandler {
         obj.put("origin", "local");
         obj.put("size", f.length());
         obj.put("date", f.lastModified() / 1000L);
+        obj.put("thumbnail", thumbUrl);
         obj.put("refs", new JSONObject()
                 .put("resource", "/api/files/local/" + f.getName())
-                .put("download", "/api/files/local/" + f.getName() + "?download=true"));
+                .put("download", "/api/files/local/" + f.getName() + "?download=true")
+                .put("thumbnail", thumbUrl));
         return obj;
     }
 

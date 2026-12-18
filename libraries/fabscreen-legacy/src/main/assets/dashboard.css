@@ -132,3 +132,6 @@ input:focus, select:focus { outline: none; border-color: var(--blue); }
   .jog { max-width: 100%; }
   .jog button { padding: 14px 4px; }
 }
+.thumb-tip { position: fixed; z-index: 50; background: var(--panel); border: 1px solid var(--border); border-radius: 4px; padding: 6px; box-shadow: 0 6px 18px rgba(0,0,0,0.6); pointer-events: none; display: none; }
+.thumb-tip img { display: block; max-width: 180px; max-height: 180px; border-radius: 2px; background: #fff; }
+.job-thumb { display: block; width: 100%; max-height: 150px; object-fit: contain; background: #fff; border-radius: 3px; border: 1px solid var(--border); }

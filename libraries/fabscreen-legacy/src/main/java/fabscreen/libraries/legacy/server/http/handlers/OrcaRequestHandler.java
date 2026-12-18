@@ -62,7 +62,7 @@ class OrcaRequestHandler extends BaseRequestHandler {
     @GetMapping(path = URI_LOCAL_FILE)
     void listLocalFiles(HttpRequest request, HttpResponse response) {
         if (!OctoPrintAuthManager.ensureAuthorized(request, response)) return;
-        OctoPrintFilesController.respondWithFileList(getModel(), response);
+        OctoPrintFilesController.respondWithFileList(getModel(), OctoPrintAuthManager.extractApiKey(request), response);
     }
 
     @PostMapping(path = URI_LOCAL_FILE)
